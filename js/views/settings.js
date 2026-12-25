@@ -1,0 +1,110 @@
+/* Guerra HQ — Settings & data: your name, where data lives, backup, export, import, restore. */
+(() => {
+  const U = HQ.util, S = HQ.store, M = HQ.model, UI = HQ.ui, A = HQ.acts;
+  const V = (HQ.views.settings = { title: 'Settings & data' });
+  let snaps = null, ai = null;
+  const loadAi = async () => { ai = await HQ.localai.status(); if (HQ.app.view === 'settings') HQ.app.render(); };
+  V.after = () => { if (HQ.ext.mode() === 'model' && !ai) { ai = {}; loadAi(); } };
+
+  V.render = () => {
+    const s = M.settings(), stt = S.status;
+    const counts = {}; S.all().forEach((r) => { if (!r.deleted && r.type !== 'settings') counts[r.type] = (counts[r.type] || 0) + 1; });
+    if (!snaps) S.snapshots().then((x) => { snaps = x; if (HQ.app.view === 'settings') HQ.app.render(); }).catch(() => (snaps = []));
+    return `<header class="ph"><div><h1>Settings & data</h1><p>Your information belongs to you. Back it up, take it with you, bring it back.</p></div></header>
+    <div class="cols">
+      <div>
+        <section class="card"><div class="card-h"><h2>You</h2></div>
+          <div class="fld"><label for="nm">Name used in your greeting</label><input id="nm" value="${U.esc(s.name || '')}" data-change="set-name" maxlength="60"></div>
+        </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('home')} What Home shows</h2></div>
+          <p class="small muted" style="margin-top:0">Hide what you do not need. Nothing is deleted; sections come back when you tick them.</p>
+          <div class="checks" style="max-height:none">${HQ.views.home.SECTIONS.map(([k, l]) => `<label class="check-line"><input type="checkbox" data-act="set-home" data-k="${k}" ${(s.homeHide || []).includes(k) ? '' : 'checked'}> ${U.esc(l)}</label>`).join('')}</div>
+          ${s.welcomeDismissed ? '<button class="btn sm ghost" data-act="set-welcome">Show the welcome card again</button>' : ''}
+        </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('download')} Backup & export</h2></div>
+          <p class="small muted">A backup is one file with every record: tasks, projects, notes, checklists, journal, settings. Attachments are included. The file is not encrypted, so keep it somewhere safe.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="set-export">${U.icon('download')} Download backup (.json)</button><button class="btn" data-act="set-copy">${U.icon('copy')} Copy backup as text</button><button class="btn" data-act="set-md">${U.icon('notes')} Export notes as Markdown</button></div>
+        </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('upload')} Import or restore</h2></div>
+          <p class="small muted">Choose a Guerra HQ backup file, from this version or from the first Headquarters. You will see what is in it and be asked how to combine it before anything changes. Invalid files are rejected without touching your data.</p>
+          <label class="btn file-btn">${U.icon('upload')} Choose backup file<input type="file" accept="application/json,.json" data-act="set-import" hidden></label>
+          ${snaps && snaps.length ? `<h3 class="group-h">Automatic daily snapshots on this device</h3><ul class="mini">${snaps.slice().reverse().map((x) => `<li><span class="t">${U.esc(U.fmtDate(x.day, { rel: true }))}</span><span class="m">${Math.round(x.size / 1024)} KB</span><button class="btn sm" data-act="set-snap" data-day="${x.day}">Restore…</button></li>`).join('')}</ul>` : ''}
+        </section>
+      </div>
+      <div>
+        <section class="card"><div class="card-h"><h2>${U.icon('device')} Where your data lives</h2><a class="btn sm ghost" href="#sync">Google Drive & sync</a></div>
+          <p class="small" style="margin-top:0">${U.esc(stt.detail || '')}</p>
+          <dl class="kv"><dt>Waiting to sync</dt><dd>${S.pendingCount()}</dd>${Object.entries(counts).sort().map(([k, n]) => `<dt>${U.esc(M.typeLabel[k] || k)}</dt><dd>${n}</dd>`).join('')}</dl>
+          ${HQ.sync.paired ? '' : '<p class="small muted">Records kept on one device only are lost if its browser storage is cleared. Download a backup now and then.</p>'}
+        </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('idea')} GUERRA BRAIN</h2></div>
+          <div class="fld"><label for="aiM">Assistance</label><select id="aiM" data-change="set-ai">${UI.opts(HQ.ext.MODES, HQ.ext.mode())}</select></div>
+          <p class="small muted">Suggestions are never applied without you. No outside AI service is ever used.</p>
+          ${HQ.ext.mode() === 'model' ? `<form class="stack-form" data-submit="set-ai-host" data-hold><div class="fld"><label for="aiN">Model on this computer</label><input id="aiN" list="aiL" value="${U.esc(HQ.localai.model())}" placeholder="as shown by ollama list" autocomplete="off"><datalist id="aiL">${((ai && ai.names) || []).map((x) => `<option value="${U.esc(x)}">`).join('')}</datalist></div><button class="btn sm" type="submit">Save and test</button></form>
+          <p class="small" role="status">${!ai || !ai.names ? 'Checking…' : ai.available ? `Ready: ${U.esc(ai.model)} answers on this computer.` : U.esc(ai.reason) + ' The built-in rules answer for now.'}</p><p class="small muted">This works only on the computer where Ollama runs, after allowing this address in Ollama: <code>OLLAMA_ORIGINS=${U.esc(location.origin)}</code></p>` : ''}
+        </section>
+        <section class="card section"><div class="card-h"><h2>Keyboard</h2></div>
+          <dl class="kv small"><dt><kbd>C</kbd></dt><dd>Capture to Brain Dump</dd><dt><kbd>/</kbd> or <kbd>Ctrl K</kbd></dt><dd>Search everything</dd><dt><kbd>G</kbd> then a letter</dt><dd>Go to: H home, I Brain Dump, F focus, T tasks, V objectives, B priority board, P projects, N notes, C checklists, L calendar, E personal, Q Quest board, O focus timer, R Progress, W weekly review, J journal, X GUERRA BRAIN, D Google Drive & sync, A archive, S settings</dd><dt>Arrows</dt><dd>Move the focused task on the priority board (Shift for bigger steps)</dd><dt><kbd>[</kbd></dt><dd>Collapse the sidebar</dd><dt><kbd>Esc</kbd></dt><dd>Close a panel or dialog</dd><dt><kbd>Enter</kbd></dt><dd>Save a capture (Shift+Enter for a new line)</dd></dl>
+        </section>
+      </div>
+    </div>`;
+  };
+
+  A['set-name'] = (el) => M.saveSettings({ name: el.value.trim() });
+  A['set-home'] = (el) => { const h = new Set(M.settings().homeHide || []); el.checked ? h.delete(el.dataset.k) : h.add(el.dataset.k); M.saveSettings({ homeHide: [...h] }); };
+  A['set-welcome'] = () => M.saveSettings({ welcomeDismissed: false });
+  const backupText = () => JSON.stringify(S.exportData(), null, 1);
+  A['set-export'] = async () => {
+    const x = await S.exportFull(); const r = await S.save(`guerra-hq-backup-${U.today()}.json`, JSON.stringify(x)); if (x.missingFiles.length) return UI.toast(`Backup downloaded, without ${U.plural(x.missingFiles.length, 'attachment')} that this device could not reach.`, { kind: 'warn' });
+    if (r === 'saved') UI.toast('Backup downloaded');
+    else if (r === 'unavailable') showText('Backup', backupText());
+  };
+  A['set-copy'] = () => showText('Backup', backupText());
+  A['set-md'] = async () => {
+    const notes = S.live('note').filter((n) => !n.archived);
+    const md = notes.map((n) => `# ${M.displayTitle(n)}\n\n_${M.where(n)} · ${(n.tags || []).map((t) => '#' + t).join(' ')}_\n\n${htmlToMd(n.html)}`).join('\n\n---\n\n');
+    const r = await S.save(`guerra-hq-notes-${U.today()}.md`, md, 'text/markdown');
+    if (r === 'unavailable') showText('Notes as Markdown', md);
+    else if (r === 'saved') UI.toast('Notes exported');
+  };
+  function htmlToMd(html) {
+    const d = new DOMParser().parseFromString(U.sanitize(html || ''), 'text/html').body;
+    const walk = (n) => [...n.childNodes].map((c) => {
+      if (c.nodeType === 3) return c.textContent;
+      const inner = walk(c); const t = c.tagName;
+      if (t === 'H1') return `\n# ${inner}\n`; if (t === 'H2') return `\n## ${inner}\n`; if (t === 'H3') return `\n### ${inner}\n`;
+      if (t === 'P' || t === 'DIV') return `\n${inner}\n`; if (t === 'BR') return '\n';
+      if (t === 'B' || t === 'STRONG') return `**${inner}**`; if (t === 'I' || t === 'EM') return `_${inner}_`;
+      if (t === 'LI') { const p = c.parentElement; if (p.classList.contains('cl')) return `- [${c.dataset.done === 'true' ? 'x' : ' '}] ${inner}\n`; return p.tagName === 'OL' ? `1. ${inner}\n` : `- ${inner}\n`; }
+      if (t === 'UL' || t === 'OL') return `\n${inner}`; if (t === 'A') return c.getAttribute('href') ? `[${inner}](${c.getAttribute('href')})` : `[[${inner}]]`;
+      if (t === 'BLOCKQUOTE') return `\n> ${inner}\n`; if (t === 'IMG') return `![${c.alt || ''}](image)`;
+      return inner;
+    }).join('');
+    return walk(d).replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function showText(title, text) {
+    UI.modal({ title, wide: true, body: `<p class="small muted">Downloads are not available here, so the text is shown instead. Copy it and save it as a file.</p><textarea rows="14" readonly style="font:12.5px/1.4 ui-monospace,monospace">${U.esc(text)}</textarea>`,
+      actions: [{ label: 'Close' }, { label: 'Copy', kind: 'primary', onClick: async (root) => { try { await navigator.clipboard.writeText(text); UI.toast('Copied'); } catch { const ta = root.querySelector('textarea'); ta.select(); document.execCommand('copy'); UI.toast('Copied'); } } }] });
+  }
+  A['set-import'] = async (el) => {
+    const file = el.files[0]; el.value = ''; if (!file) return;
+    let obj; try { obj = JSON.parse(await file.text()); } catch { throw new HQ.ValidationError('That file is not valid JSON, so nothing was imported.'); }
+    await chooseImport(obj, file.name);
+  };
+  A['set-snap'] = async (el) => { const obj = await S.snapshotData(el.dataset.day); if (!obj) throw new HQ.ValidationError('That snapshot is no longer available.'); await chooseImport(obj, 'the snapshot from ' + U.fmtDate(el.dataset.day)); };
+  A['set-ai'] = (el) => { ai = null; M.saveSettings({ aiMode: el.value }); el.blur(); HQ.app.render(true); };
+  A['set-ai-host'] = async () => { HQ.localai.setModel(document.getElementById('aiN').value); ai = await HQ.localai.status(); HQ.app.render(true); UI.toast(ai.available ? 'The model answers' : 'Saved'); };
+  V.chooseImport = chooseImport;
+  async function chooseImport(obj, name) {
+    const x = S.inspectImport(obj);
+    const mode = await new Promise((res) => UI.modal({ title: 'Import backup', body: `<p>${U.esc(name)} holds ${U.plural(x.total, 'record')}${obj.exportedAt ? ', saved ' + U.esc(U.fmtStamp(obj.exportedAt)) : ''}${x.format === 1 ? ', from the first Headquarters' : ''}. Every record was checked.</p>
+      <p class="small muted">${Object.entries(x.counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${U.esc((M.typeLabel[k] || k).toLowerCase())}`).join(' · ')}</p>
+      ${x.inClaude.length ? `<div class="warn-t small"><p>${U.plural(x.inClaude.length, 'record has', 'records have')} files that stayed in the first Headquarters; a backup file only carries their names. Download them there and attach them again here:</p><ul>${x.inClaude.slice(0, 30).map((r) => `<li>${U.esc(r.title)}: ${U.esc([...r.names, r.pics && U.plural(r.pics, 'picture') + ' in the text'].filter(Boolean).join(', '))}</li>`).join('')}</ul>${x.inClaude.length > 30 ? `<p>And ${x.inClaude.length - 30} more.</p>` : ''}</div>` : ''}
+      ${x.broken.length ? `<p class="small">${U.plural(x.broken.length, 'link points', 'links point')} to something that is no longer there. They are kept as they are and do no harm.</p>` : ''}
+      <p class="small"><b>Merge</b> adds what is missing and keeps whichever copy of each record is newer. <b>Replace</b> makes everything match the backup; records not in it go to Trash, where you can still restore them.</p>`,
+      actions: [{ label: 'Cancel', onClick: () => res(null) }, { label: 'Replace', onClick: () => res('replace') }, { label: 'Merge', kind: 'primary', onClick: () => res('merge') }], onClose: () => res(null) }));
+    if (!mode) return;
+    const r = S.importData(obj, mode); await S.settled(); const n = await S.importFiles(obj);
+    UI.toast(`Imported: ${r.added} added, ${r.updated} updated, ${r.kept} already current${r.trashed ? `, ${r.trashed} moved to Trash` : ''}${n ? `, ${U.plural(n, 'attachment')}` : ''}.`);
+  }
+})();
