@@ -5,7 +5,7 @@
 
   HQ.views.home = {
     title: 'Home',
-    SECTIONS: [['intention', 'Today’s intention'], ['capture', 'Quick capture'], ['today', 'Today'], ['objectives', 'Objectives'], ['projects', 'Projects in motion'], ['quick', 'Quick access'], ['glance', 'At a glance'], ['done', 'Recently completed'], ['reflect', 'Reflect on today']],
+    SECTIONS: [['intention', 'Today’s intention'], ['capture', 'Quick capture'], ['today', 'Today'], ['pulse', 'Pulse'], ['objectives', 'Objectives'], ['projects', 'Projects in motion'], ['quick', 'Quick access'], ['glance', 'At a glance'], ['done', 'Recently completed'], ['reflect', 'Reflect on today']],
     render() {
       const td = U.today(), st = M.settings(), day = M.day(td), w = M.workload();
       const hide = new Set(st.homeHide || []); const on = (k) => !hide.has(k);
@@ -62,7 +62,8 @@
             <ul class="mini">${recentProj.map((p) => { const pr = M.progress(p.id), na = M.nextAction(p.id); return `<li style="display:grid;gap:4px"><a href="#open-${p.id}"><b>${U.esc(p.title)}</b></a><span class="m">${na ? 'Next: ' + U.esc(na.title) : 'No next action yet'} · ${pr.done}/${pr.total} done · updated ${U.esc(U.ago(p.updatedAt))}</span><div class="prog"><i style="width:${pr.pct}%"></i></div></li>`; }).join('')}</ul></section>` : ''}
         </div>
         <div>
-          ${on('quick') ? `<section class="card">
+          ${on('pulse') ? HQ.pulse.homeCard() : ''}
+          ${on('quick') ? `<section class="card ${on('pulse') ? 'section' : ''}">
             <div class="card-h"><h2>Quick access</h2></div>
             <nav class="quick" aria-label="Quick access">
               ${[['inbox', 'Brain Dump', 'inbox'], ['objectives', 'Objectives', 'target'], ['matrix', 'Priority board', 'matrix'], ['tasks', 'Tasks', 'tasks'], ['projects', 'Projects', 'projects'], ['notes', 'Notes', 'notes'], ['checklists', 'Checklists', 'checklists'], ['journal', 'Journal', 'journal'], ['archive', 'Archive', 'archive']].filter(([k]) => HQ.views[k]).map(([k, l, ic]) => `<a href="#${k}">${U.icon(ic)}${l}</a>`).join('')}
@@ -102,7 +103,7 @@
   A['home-welcome-off'] = () => M.saveSettings({ welcomeDismissed: true });
   A['home-capture'] = (el) => {
     const ta = document.getElementById('hcap'); const r = M.capture(ta.value); ta.value = '';
-    UI.toast('Captured to Brain Dump', { undo: () => S.purge(r.id) });
+    HQ.capture.saved(r);
     ta.focus();
   };
   A['home-intent'] = (el) => { if ((M.day(U.today()).intention || '') !== el.value.trim()) { M.saveDay(U.today(), { intention: el.value.trim() }); } };

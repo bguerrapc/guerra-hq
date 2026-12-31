@@ -19,6 +19,11 @@
   M.PERSONAL_AREAS = [['household', 'Household'], ['appointment', 'Appointments'], ['commitment', 'Personal commitments'], ['errand', 'Errands'], ['admin', 'Administrative']];
   M.REF_KINDS = [['document', 'Important document'], ['info', 'Useful information'], ['record', 'Personal record'], ['instructions', 'Instructions'], ['date', 'Important date']];
   M.IDEA_KINDS = [['explore', 'Thing to explore'], ['try', 'Activity to try'], ['goal', 'Personal goal'], ['aspiration', 'Long-term aspiration']];
+  /* What a capture can be marked as, and where it would be filed if the owner says so: [category, kind for M.classify, name of the destination, fields]. */
+  M.CAPTURE = [['Task', 'task', 'Task', {}], ['Idea', 'idea', 'Idea', {}], ['Research', 'note', 'Research note', { noteType: 'research' }], ['Purchase', 'task', 'Errand', { area: 'personal', category: 'errand' }], ['Personal', 'task', 'Personal commitment', { area: 'personal', category: 'commitment' }],
+    ['Entertainment', 'idea', 'Activity to try', { kind: 'try' }], ['Learning', 'idea', 'Thing to explore', { kind: 'explore' }], ['Note', 'note', 'Note', {}], ['Link', 'reference', 'Reference', {}]];
+  /* Daily check-in: [key, question, meaning of 1, meaning of 5]. Every answer is optional. */
+  M.PULSE = [['wellbeing', 'General wellbeing', 'Poor', 'Very good'], ['energy', 'Energy', 'Very low', 'Very high'], ['focus', 'Concentration', 'Scattered', 'Sharp'], ['stress', 'Stress', 'Calm', 'Very stressed'], ['motivation', 'Motivation', 'None', 'Strong'], ['sleep', 'Sleep quality', 'Poor', 'Very good']];
   M.label = (list, v) => (list.find((x) => x[0] === v) || [, v || ''])[1];
   const keys = (l) => l.map((x) => x[0]);
 
@@ -88,6 +93,13 @@
       if (!n('longEvery', 1, 12)) return 'Sessions before a long break must be between 1 and 12.';
       if (!n('prepSec', 0, 600) || !n('transitionSec', 0, 600)) return 'Preparation and transition must be 0 to 600 seconds.';
     }
+    if (r.type === 'day' && r.pulse != null) {
+      if (typeof r.pulse !== 'object' || Array.isArray(r.pulse)) return 'That check-in is not valid.';
+      for (const [k, l] of M.PULSE) if (r.pulse[k] != null && !(Number.isInteger(r.pulse[k]) && r.pulse[k] >= 1 && r.pulse[k] <= 5)) return `${l} must be between 1 and 5.`;
+      const n = (k, hi) => r.pulse[k] == null || (typeof r.pulse[k] === 'number' && r.pulse[k] >= 0 && r.pulse[k] <= hi);
+      if (!n('sleepH', 24)) return 'Hours of sleep must be between 0 and 24.';
+      if (!n('moveMin', 1440)) return 'Minutes of movement must be between 0 and 1440.';
+    }
     if (r.type === 'week' && !U.isDate(r.week)) return 'A weekly review needs its week.';
     return null;
   };
@@ -127,14 +139,40 @@
     if (!t) throw new ValidationError('Write something to capture.');
     const lines = t.split('\n'); const title = lines[0].slice(0, 200); const body = lines.slice(1).join('\n').trim() || (lines[0].length > 200 ? lines[0].slice(200) : '');
     const tags = [...new Set((t.match(/(^|\s)#([\p{L}\p{N}_-]+)/gu) || []).map((x) => x.trim().slice(1)))];
-    return S.put(base('inbox', { title, body, tags, links: [], attachments: [], priority: 'none', category: '', ...extra }));
+    return S.put(base('inbox', { title, body, tags, links: [], attachments: [], priority: 'none', category: '', ...extra, links: M.urls(t).map((url) => ({ url, title: '' })) }));
+  };
+  M.urls = (text) => [...new Set((String(text || '').match(/\bhttps?:\/\/[^\s<>"]+/gi) || []).map((u) => u.replace(/[.,;:!?'\]]+$/, '').replace(/\)+$/, (x) => (u.includes('(') ? x : ''))))].filter(U.safeUrl);
+  M.captureCategories = () => { const out = M.CAPTURE.map((c) => c[0]), seen = new Set(out.map(U.norm)); for (const c of [...(M.settings().captureCats || []), ...M.allCategories('inbox')]) if (!seen.has(U.norm(c))) { seen.add(U.norm(c)); out.push(c); } return out; };
+  M.addCaptureCategory = (name) => {
+    const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30); if (!n) throw new ValidationError('Give the category a name.');
+    const had = M.captureCategories().find((c) => U.norm(c) === U.norm(n)); if (had) return had;
+    M.saveSettings({ captureCats: [...(M.settings().captureCats || []), n] }); return n;
+  };
+  /* Where an item would go: by its category, or else by its words when assistance is on. Only a proposal. */
+  M.destination = (r) => {
+    const c = M.CAPTURE.find((x) => U.norm(x[0]) === U.norm(r.category)); if (c) return { kind: c[1], label: c[2], fields: c[3] };
+    if (r.category || !HQ.ext || HQ.ext.mode() === 'off' || !String(r.title || '').trim()) return null;
+    const k = HQ.brain.sort(r).kind; return k === 'archive' ? null : { kind: k, label: M.label(M.CLASSIFY, k), fields: {} };
+  };
+  M.file = (id) => { const d = M.destination(S.get(id) || {}); if (!d) throw new ValidationError('Choose what this item is.'); return M.classify(id, d.kind, { fields: d.fields }); };
+  /* Something already stored with the same title or the same web address. The journal is never looked at. */
+  M.similar = (text, exceptId = '') => {
+    const clean = (s) => U.norm(s).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ').replace(/[\s.!?…]+/g, ' ').trim();
+    const [first, ...rest] = String(text || '').trim().split('\n'); const t = clean(first), body = clean(rest.join(' ')), urls = new Set(M.urls(text)); if (t.length < 4) return null;
+    for (const type of ['inbox', 'task', 'idea', 'ref', 'note', 'project']) for (const r of S.live(type)) {
+      if (r.id === exceptId || M.isArchived(r) || (type === 'inbox' && r.processed) || (type === 'task' && !M.isOpen(r))) continue;
+      if (urls.size && (r.links || []).some((l) => urls.has(l.url))) return r;
+      if (clean(r.title) !== t) continue;
+      const b = body && clean(r.html ? U.htmlToText(r.html) : r.body); if (!b || b === body) return r;
+    }
+    return null;
   };
   M.inboxOpen = () => S.live('inbox').filter((r) => !r.processed && !r.archived);
 
   /* Classification keeps every word, tag, link and attachment of the original item. */
   M.classify = (id, kind, opts = {}) => {
     const src = S.get(id); if (!src) throw new ValidationError('That item no longer exists.');
-    const shared = { title: src.title || U.clip(src.body, 80), tags: [...(src.tags || [])], links: [...(src.links || [])], attachments: [...(src.attachments || [])], category: src.category || '', fromInbox: src.id };
+    const shared = { title: src.title || U.clip(src.body, 80), tags: [...(src.tags || [])], links: [...(src.links || [])], attachments: [...(src.attachments || [])], category: ['task', 'idea', 'note', 'link'].includes(U.norm(src.category)) ? '' : src.category || '', fromInbox: src.id };
     let out = null; const now = U.nowIso();
     const txt = src.body || '';
     if (kind === 'task' || kind === 'waiting') out = M.newTask({ ...shared, body: txt, priority: src.priority || 'none', status: kind === 'waiting' ? 'waiting' : 'next', waitingSince: kind === 'waiting' ? U.today() : '', projectId: opts.projectId || '' }, { save: false });
@@ -145,6 +183,7 @@
     else if (kind === 'reflection' || kind === 'journal') out = base('journal', { title: src.title || '', html: textToHtml(txt), date: U.today(), mood: '', tags: shared.tags, attachments: shared.attachments, kind: kind === 'reflection' ? 'reflection' : 'entry', fromInbox: src.id });
     else if (kind === 'archive') { const c = M.clone(src); c.archived = true; c.archivedAs = 'information'; S.put(c); return c; }
     else throw new ValidationError('Choose what this item is.');
+    Object.assign(out, opts.fields || {});
     if (!out.title && out.type !== 'journal' && out.type !== 'note') out.title = 'Untitled';
     M.log(out, 'Created from Brain Dump');
     const done = M.clone(src); done.processed = true; done.processedAt = now; done.convertedTo = { type: out.type, id: out.id };
@@ -314,6 +353,31 @@
   M.day = (date) => S.get('day-' + date) || { id: 'day-' + date, type: 'day', date, intention: '', reflection: '', priorities: [], review: {}, tags: [] };
   M.saveDay = (date, patch) => S.put({ ...M.clone(M.day(date)), ...patch });
 
+  /* ---------- Pulse: how a day felt. Kept inside that day's record; an answer that is taken back leaves nothing behind. ---------- */
+  M.pulse = (date) => { const d = S.get('day-' + date); return (d && !d.deleted && d.pulse) || {}; };
+  M.savePulse = (date, patch) => {
+    if (!U.isDate(date) || date > U.today()) throw new ValidationError('A check-in is for today or a day that has passed.');
+    const p = { ...M.pulse(date), ...patch, at: U.nowIso() };
+    for (const k of Object.keys(p)) if (p[k] == null || p[k] === '') delete p[k];
+    return M.saveDay(date, { pulse: Object.keys(p).length > 1 ? p : null });
+  };
+  M.pulseDays = () => S.live('day').filter((d) => d.pulse).sort(U.byKey('date'));
+  M.pulseWeeks = () => {
+    const by = new Map(); for (const d of M.pulseDays()) { const w = U.weekStart(d.date); if (!by.has(w)) by.set(w, []); by.get(w).push(d.pulse); }
+    const mean = (xs, k) => { const v = xs.map((p) => p[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    return [...by.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([week, xs]) => ({ week, n: xs.length, avg: Object.fromEntries([...M.PULSE.map((m) => m[0]), 'sleepH'].map((k) => [k, mean(xs, k)])) }));
+  };
+  /* Suggestions for an energy level. They read tasks and never change one. */
+  M.energyAdvice = (level) => {
+    if (!level) return null;
+    const open = M.tasks().filter((t) => M.isOpen(t) && t.status !== 'waiting' && !M.blockers(t).length && !(t.startDate && t.startDate > U.today())).sort(M.taskSort);
+    const size = HQ.quest.size, soon = (t) => t.dueDate && t.dueDate <= U.today(), big = (t) => size(t) === 'complex' || t.importance >= 50 || M.PRI_RANK[t.priority || 'none'] <= 1;
+    const [label, text, pick] = level === 1 ? ['Very low energy', 'Keep to what truly cannot wait, and leave room to recover.', (t) => soon(t) || t.priority === 'urgent']
+      : level === 2 ? ['Low energy', 'Light administrative work or simple reading suits a day like this.', (t) => size(t) === 'simple' && !big(t)]
+      : level === 3 ? ['Normal energy', 'A good day for regular work and research.', (t) => size(t) !== 'complex']
+      : ['High energy', 'A good moment for complex projects and demanding work.', big];
+    return { label, text, tasks: open.filter(pick).slice(0, 4) };
+  };
 
   /* ---------- gentle reminders (optional, in-app only) ---------- */
   const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;

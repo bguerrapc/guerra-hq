@@ -3,16 +3,16 @@
   const U = HQ.util, S = HQ.store, M = HQ.model, UI = HQ.ui, A = HQ.acts;
   const st = { tab: 'life' };
   const V = (HQ.views.personal = { title: 'Personal' });
-  const TABS = [['life', 'Responsibilities'], ['refs', 'References'], ['ideas', 'Ideas & plans'], ['waiting', 'Waiting']];
+  const TABS = [['life', 'Responsibilities'], ['refs', 'References'], ['ideas', 'Ideas & plans'], ['waiting', 'Waiting'], ['pulse', 'Pulse']];
   const IDEA_STATUS = [['open', 'Someday'], ['exploring', 'Exploring'], ['doing', 'Doing'], ['done', 'Done']];
 
   V.render = (arg) => {
     const r = arg && S.get(arg);
     if (r && (r.type === 'idea' || r.type === 'ref')) { st.tab = r.type === 'idea' ? 'ideas' : 'refs'; setTimeout(() => open(r.id), 0); }
     if (TABS.some((t) => t[0] === arg)) st.tab = arg;
-    return `<header class="ph"><div><h1>Personal</h1><p>Everyday life beyond work: the house, errands, papers, plans, and what you are waiting on.</p></div></header>
-    <div class="toolbar"><div class="seg" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${st.tab === k ? 'on' : ''}" aria-selected="${st.tab === k}" data-act="pe-tab" data-t="${k}">${l}</button>`).join('')}</div></div>
-    ${{ life, refs, ideas, waiting }[st.tab]()}`;
+    return `<header class="ph"><div><h1>Personal</h1><p>Everyday life beyond work: the house, errands, papers, plans, what you are waiting on, and how you are doing.</p></div></header>
+    <div class="toolbar"><div class="seg pe-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${st.tab === k ? 'on' : ''}" aria-selected="${st.tab === k}" data-act="pe-tab" data-t="${k}">${l}</button>`).join('')}</div></div>
+    ${{ life, refs, ideas, waiting, pulse: HQ.pulse.tab }[st.tab]()}`;
   };
   function life() {
     const open = M.tasks().filter((t) => t.area === 'personal' && M.isOpen(t));
@@ -73,7 +73,7 @@
     HQ.app.drawerRefresh = () => { const a = document.activeElement, d = document.getElementById('drawer'); if (a && d.contains(a) && a.dataset.change && a.matches('input:not([type=checkbox]),textarea')) return; const n = draw(); if (!n) return UI.drawer.close(); d.innerHTML = n; };
   }
 
-  A['pe-tab'] = (el) => { st.tab = el.dataset.t; history.replaceState(null, '', '#personal-' + st.tab); HQ.app.render(true); };
+  A['pe-tab'] = (el) => { st.tab = el.dataset.t; history.replaceState(null, '', '#personal-' + st.tab); HQ.app.arg = st.tab; HQ.app.render(true); };
   A['pe-add'] = (el) => { const i = el.querySelector('input'); const t = M.newTask({ title: i.value, area: 'personal', category: el.dataset.k }); i.value = ''; UI.toast(`Added: ${t.title}`, { undo: () => S.purge(t.id) }); };
   A['pe-wait'] = (el) => { const t = el.elements.t.value.trim(); if (!t) throw new HQ.ValidationError('Write what you are waiting for.'); M.newTask({ title: t, status: 'waiting', waitingOn: el.elements.w.value.trim(), waitingSince: U.today() }); el.reset(); setTimeout(() => document.getElementById('pw1')?.focus(), 30); };
   A['pe-new'] = async (el) => {

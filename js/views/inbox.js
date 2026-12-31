@@ -71,6 +71,7 @@
     const draw = () => {
       const r = S.get(id); if (!r) { UI.drawer.close(); return; }
       const conv = r.convertedTo && S.get(r.convertedTo.id);
+      const dest = r.processed ? null : M.destination(r);
       return `<div class="dr-h"><span class="muted small">Brain Dump · captured ${U.esc(U.fmtStamp(r.createdAt))}</span><span class="sp"></span>
         <button class="icon-btn" data-act="ib-delete" data-id="${r.id}" aria-label="Move to Trash" title="Move to Trash">${U.icon('trash')}</button>
         <button class="icon-btn" data-act="drawer-close" aria-label="Close">${U.icon('x')}</button></div>
@@ -79,13 +80,13 @@
         <div class="fld"><label for="ibD">Description</label><textarea id="ibD" rows="6" data-change="ib-field" data-id="${r.id}" data-k="body">${U.esc(r.body || '')}</textarea></div>
         <div class="grid2">
           <div class="fld"><label for="ibP">Priority</label><select id="ibP" data-change="ib-field" data-id="${r.id}" data-k="priority">${UI.opts(M.PRIORITY, r.priority || 'none')}</select></div>
-          <div class="fld"><label for="ibC">Category</label><input id="ibC" value="${U.esc(r.category || '')}" list="ibcats" data-change="ib-field" data-id="${r.id}" data-k="category"><datalist id="ibcats">${M.allCategories('inbox').map((c) => `<option value="${U.esc(c)}">`).join('')}</datalist></div>
+          <div class="fld"><label for="ibC">Category</label><input id="ibC" value="${U.esc(r.category || '')}" list="ibcats" data-change="ib-field" data-id="${r.id}" data-k="category"><datalist id="ibcats">${M.captureCategories().map((c) => `<option value="${U.esc(c)}">`).join('')}</datalist></div>
         </div>
         <div class="fld"><label for="ibG">Tags <span class="hint">comma separated</span></label><input id="ibG" value="${U.esc((r.tags || []).join(', '))}" data-change="ib-field" data-id="${r.id}" data-k="tags"></div>
         <div class="dr-sec"><h3>Links</h3>${UI.links(r)}</div>
         <div class="dr-sec"><h3>Attachments</h3>${UI.attachments(r)}</div>
         ${r.processed ? `<div class="card"><p style="margin:0 0 8px">This was classified as <b>${U.esc(M.typeLabel[r.convertedTo?.type] || 'something else')}</b>.</p>${conv ? `<a class="btn sm" href="#open-${conv.id}" data-keep="1">Open ${U.esc(M.displayTitle(conv))}</a>` : ''} <button class="btn sm ghost" data-act="ib-unprocess" data-id="${r.id}">Put back in Brain Dump</button></div>` : `
-        <div class="dr-sec"><h3>What is this?</h3><div class="chips">${M.CLASSIFY.map(([k, l]) => `<button class="chip" data-act="ib-classify" data-id="${r.id}" data-k="${k}">${l}</button>`).join('')}</div>
+        <div class="dr-sec"><h3>What is this?</h3>${dest ? `<p style="margin:0 0 8px"><button class="btn sm primary" data-act="ib-file" data-id="${r.id}">File as ${U.esc(dest.label)}</button> <span class="muted small">suggested by its ${r.category ? 'category' : 'words'}</span></p>` : ''}<div class="chips">${M.CLASSIFY.map(([k, l]) => `<button class="chip" data-act="ib-classify" data-id="${r.id}" data-k="${k}">${l}</button>`).join('')}</div>
         <p class="muted small" style="margin:8px 0 0">Classifying keeps every word, tag, link and attachment. Or just leave it here.</p></div>
         <div>${r.archived ? `<button class="btn" data-act="ib-unarchive" data-id="${r.id}">${U.icon('undo')} Restore to Brain Dump</button>` : `<button class="btn" data-act="ib-archive" data-id="${r.id}">${U.icon('archive')} Archive</button>`}</div>`}
       </div>`;
@@ -96,7 +97,7 @@
 
   /* ---------- actions ---------- */
   const undoState = (before) => () => S.put(before);
-  A['ib-capture'] = () => { const ta = document.getElementById('icap'); const r = M.capture(ta.value); ta.value = ''; UI.toast('Captured', { undo: () => S.purge(r.id) }); setTimeout(() => document.getElementById('icap')?.focus(), 30); };
+  A['ib-capture'] = () => { const ta = document.getElementById('icap'); const r = M.capture(ta.value); ta.value = ''; HQ.capture.saved(r); setTimeout(() => document.getElementById('icap')?.focus(), 30); };
   A['ib-filter'] = (el) => { st.filter = el.dataset.f; st.sel.clear(); HQ.app.render(true); };
   A['ib-q'] = U.debounce((el) => { st.q = el.value; HQ.app.render(true); const i = document.querySelector('[data-input=ib-q]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 200);
   A['ib-tag'] = (el) => { st.tag = el.value; HQ.app.render(true); };
@@ -119,6 +120,7 @@
     UI.toast(`Now a ${M.typeLabel[out.type].toLowerCase()}: ${M.displayTitle(out)}`, { undo: () => { S.purge(out.id); M.unclassify(el.dataset.id); } });
     HQ.app.render();
   };
+  A['ib-file'] = (el) => { const id = el.dataset.id; const out = M.file(id); UI.drawer.close(); HQ.capture.filed(id, out); HQ.app.render(); };
   A['ib-quick-task'] = (el) => { const out = M.classify(el.dataset.id, 'task'); UI.toast(`Task created: ${out.title}`, { undo: () => { S.purge(out.id); M.unclassify(el.dataset.id); } }); };
   A['ib-unprocess'] = (el) => { M.unclassify(el.dataset.id); UI.toast('Back in Brain Dump. The item it became was kept.'); UI.drawer.close(); };
   A['ib-archive'] = (el) => { const id = el.dataset.id; M.setArchived(id, true); UI.drawer.close(); UI.toast('Archived', { undo: () => M.setArchived(id, false) }); };

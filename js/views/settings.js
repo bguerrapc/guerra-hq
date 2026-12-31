@@ -21,6 +21,11 @@
           <div class="checks" style="max-height:none">${HQ.views.home.SECTIONS.map(([k, l]) => `<label class="check-line"><input type="checkbox" data-act="set-home" data-k="${k}" ${(s.homeHide || []).includes(k) ? '' : 'checked'}> ${U.esc(l)}</label>`).join('')}</div>
           ${s.welcomeDismissed ? '<button class="btn sm ghost" data-act="set-welcome">Show the welcome card again</button>' : ''}
         </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('plus')} Capture categories</h2></div>
+          <p class="small muted" style="margin-top:0">Your own categories, beside ${U.esc(M.CAPTURE.map((c) => c[0]).join(', '))}. Removing one here does not change items that already use it.</p>
+          ${(s.captureCats || []).length ? `<ul class="mini">${s.captureCats.map((c) => `<li><span class="t">${U.esc(c)}</span><button class="icon-btn sm" data-act="set-cat-del" data-c="${U.esc(c)}" aria-label="Remove ${U.esc(c)}">${U.icon('x')}</button></li>`).join('')}</ul>` : ''}
+          <form class="quick-add" data-submit="set-cat-add" style="margin:8px 0 0"><label class="sr" for="ccat">New category</label><input id="ccat" maxlength="30" placeholder="New category" autocomplete="off"><button class="btn sm" type="submit">Add</button></form>
+        </section>
         <section class="card section"><div class="card-h"><h2>${U.icon('download')} Backup & export</h2></div>
           <p class="small muted">A backup is one file with every record: tasks, projects, notes, checklists, journal, settings. Attachments are included. The file is not encrypted, so keep it somewhere safe.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="set-export">${U.icon('download')} Download backup (.json)</button><button class="btn" data-act="set-copy">${U.icon('copy')} Copy backup as text</button><button class="btn" data-act="set-md">${U.icon('notes')} Export notes as Markdown</button></div>
@@ -50,6 +55,8 @@
     </div>`;
   };
 
+  A['set-cat-add'] = () => { const i = document.getElementById('ccat'); M.addCaptureCategory(i.value); i.value = ''; };
+  A['set-cat-del'] = (el) => { const list = M.settings().captureCats || []; M.saveSettings({ captureCats: list.filter((c) => c !== el.dataset.c) }); UI.toast(`Removed ${el.dataset.c}`, { undo: () => M.saveSettings({ captureCats: list }) }); };
   A['set-name'] = (el) => M.saveSettings({ name: el.value.trim() });
   A['set-home'] = (el) => { const h = new Set(M.settings().homeHide || []); el.checked ? h.delete(el.dataset.k) : h.add(el.dataset.k); M.saveSettings({ homeHide: [...h] }); };
   A['set-welcome'] = () => M.saveSettings({ welcomeDismissed: false });

@@ -103,16 +103,7 @@
   });
 
   /* ---------- quick capture (available everywhere) ---------- */
-  App.capture = (prefill = '') => {
-    UI.modal({
-      title: 'Capture', label: 'Capture to Brain Dump',
-      body: `<p class="muted small">Anything at all. It goes to your Brain Dump; you can decide what it is later, or never.</p>
-        <textarea id="capT" class="capture-area" rows="4" placeholder="A thought, a task, something to remember…" autofocus>${U.esc(prefill)}</textarea>
-        <p class="muted small">Enter saves · Shift+Enter for a new line · #tags are picked up</p>`,
-      actions: [{ label: 'Cancel' }, { label: 'Save to Brain Dump', kind: 'primary', onClick: (root) => { const r = M.capture(root.querySelector('#capT').value); UI.toast('Captured to Brain Dump', { undo: () => S.purge(r.id) }); } }],
-      onOpen: (root, close) => root.querySelector('#capT').addEventListener('keydown', UI.guard((e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const r = M.capture(e.target.value); close(); UI.toast('Captured to Brain Dump', { undo: () => S.purge(r.id) }); } })),
-    });
-  };
+  App.capture = (prefill = '') => HQ.capture.open(prefill);
   A['capture'] = () => App.capture();
 
   /* ---------- keyboard shortcuts ---------- */
