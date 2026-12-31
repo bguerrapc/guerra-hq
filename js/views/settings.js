@@ -17,9 +17,15 @@
           <div class="fld"><label for="nm">Name used in your greeting</label><input id="nm" value="${U.esc(s.name || '')}" data-change="set-name" maxlength="60"></div>
         </section>
         <section class="card section"><div class="card-h"><h2>${U.icon('home')} What Home shows</h2></div>
-          <p class="small muted" style="margin-top:0">Hide what you do not need. Nothing is deleted; sections come back when you tick them.</p>
-          <div class="checks" style="max-height:none">${HQ.views.home.SECTIONS.map(([k, l]) => `<label class="check-line"><input type="checkbox" data-act="set-home" data-k="${k}" ${(s.homeHide || []).includes(k) ? '' : 'checked'}> ${U.esc(l)}</label>`).join('')}</div>
+          <p class="small muted" style="margin-top:0">Hide what you do not need and choose the order. Nothing is deleted. Sections with nothing to show stay away by themselves.</p>
+          ${HQ.views.home.PLACES.map(([p, pl]) => { const xs = HQ.views.home.ordered(p); return `<h3 class="group-h">${pl}</h3><ul class="set-o">${xs.map(([k, l], i) => `<li><label class="check-line"><input type="checkbox" data-act="set-home" data-k="${k}" ${HQ.views.home.shows(k) ? 'checked' : ''}> ${U.esc(l)}</label><button class="icon-btn sm" data-act="set-home-mv" data-k="${k}" data-p="${p}" data-n="-1" ${i ? '' : 'disabled'} aria-label="Move ${U.esc(l)} up">${U.icon('up')}</button><button class="icon-btn sm" data-act="set-home-mv" data-k="${k}" data-p="${p}" data-n="1" ${i < xs.length - 1 ? '' : 'disabled'} aria-label="Move ${U.esc(l)} down">${U.icon('down')}</button></li>`).join('')}</ul>`; }).join('')}
           ${s.welcomeDismissed ? '<button class="btn sm ghost" data-act="set-welcome">Show the welcome card again</button>' : ''}
+        </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('bell')} Reminders</h2></div>
+          <p class="small muted" style="margin-top:0">They appear on Home and as a short message while Headquarters is open.</p>
+          <div class="checks" style="max-height:none">${M.NOTICES.map(([k, l]) => `<label class="check-line"><input type="checkbox" data-act="set-notice" data-k="${k}" ${M.noticeOn(k) ? 'checked' : ''}> ${U.esc(l)}</label>`).join('')}</div>
+          <h3 class="group-h">Quiet hours</h3><p class="small muted">No messages between these times. What came up in the meantime is on Home and is announced afterwards. Leave both empty for none.</p>
+          <div class="grid2"><div class="fld"><label for="qhF">From</label><input id="qhF" type="time" value="${U.esc((s.quiet || {}).from || '')}" data-change="set-quiet" data-k="from"></div><div class="fld"><label for="qhT">Until</label><input id="qhT" type="time" value="${U.esc((s.quiet || {}).to || '')}" data-change="set-quiet" data-k="to"></div></div>
         </section>
         <section class="card section"><div class="card-h"><h2>${U.icon('plus')} Capture categories</h2></div>
           <p class="small muted" style="margin-top:0">Your own categories, beside ${U.esc(M.CAPTURE.map((c) => c[0]).join(', '))}. Removing one here does not change items that already use it.</p>
@@ -48,8 +54,14 @@
           ${HQ.ext.mode() === 'model' ? `<form class="stack-form" data-submit="set-ai-host" data-hold><div class="fld"><label for="aiN">Model on this computer</label><input id="aiN" list="aiL" value="${U.esc(HQ.localai.model())}" placeholder="as shown by ollama list" autocomplete="off"><datalist id="aiL">${((ai && ai.names) || []).map((x) => `<option value="${U.esc(x)}">`).join('')}</datalist></div><button class="btn sm" type="submit">Save and test</button></form>
           <p class="small" role="status">${!ai || !ai.names ? 'Checking…' : ai.available ? `Ready: ${U.esc(ai.model)} answers on this computer.` : U.esc(ai.reason) + ' The built-in rules answer for now.'}</p><p class="small muted">This works only on the computer where Ollama runs, after allowing this address in Ollama: <code>OLLAMA_ORIGINS=${U.esc(location.origin)}</code></p>` : ''}
         </section>
+        <section class="card section"><div class="card-h"><h2>${U.icon('image')} Pictures for the Library and the Store</h2></div>
+          <label class="check-line"><input type="checkbox" data-act="set-cov" ${HQ.covers.on() ? 'checked' : ''}> Look for pictures online when I ask</label>
+          <p class="small muted">Only the title you search for is sent, to the sites below. Chosen pictures are then loaded from the site they come from, or from your own upload.</p>
+          <form class="stack-form" data-submit="set-tmdb" data-hold><div class="fld"><label for="tmK">TMDB key for films and series <span class="hint">optional, free from themoviedb.org</span></label><input id="tmK" type="password" autocomplete="off" value="${U.esc((s.covers || {}).tmdb || '')}"></div><button class="btn sm" type="submit">Save key</button></form>
+          <details class="small"><summary>Where pictures come from</summary><ul>${Object.values(HQ.covers.SOURCES).map((x) => `<li>${U.esc(x.name)}${x.licence ? ` (${U.esc(x.licence)})` : ''}</li>`).join('')}</ul></details>${(s.covers || {}).tmdb ? `<p class="small muted"><img class="tmdb" src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" referrerpolicy="no-referrer"> ${HQ.covers.TMDB_NOTE}</p>` : ''}
+        </section>
         <section class="card section"><div class="card-h"><h2>Keyboard</h2></div>
-          <dl class="kv small"><dt><kbd>C</kbd></dt><dd>Capture to Brain Dump</dd><dt><kbd>/</kbd> or <kbd>Ctrl K</kbd></dt><dd>Search everything</dd><dt><kbd>G</kbd> then a letter</dt><dd>Go to: H home, I Brain Dump, F focus, T tasks, V objectives, B priority board, P projects, N notes, C checklists, L calendar, E personal, Q Quest board, O focus timer, R Progress, W weekly review, J journal, X GUERRA BRAIN, D Google Drive & sync, A archive, S settings</dd><dt>Arrows</dt><dd>Move the focused task on the priority board (Shift for bigger steps)</dd><dt><kbd>[</kbd></dt><dd>Collapse the sidebar</dd><dt><kbd>Esc</kbd></dt><dd>Close a panel or dialog</dd><dt><kbd>Enter</kbd></dt><dd>Save a capture (Shift+Enter for a new line)</dd></dl>
+          <dl class="kv small"><dt><kbd>C</kbd></dt><dd>Capture to Brain Dump</dd><dt><kbd>/</kbd> or <kbd>Ctrl K</kbd></dt><dd>Search everything</dd><dt><kbd>G</kbd> then a letter</dt><dd>Go to: H home, I Brain Dump, F focus, T tasks, V objectives, B priority board, P projects, N notes, C checklists, L calendar, E personal, M finance, Y library, Q Quest board, O focus timer, R Progress, W weekly review, J journal, X GUERRA BRAIN, D Google Drive & sync, A archive, S settings</dd><dt>Arrows</dt><dd>Move the focused task on the priority board (Shift for bigger steps)</dd><dt><kbd>[</kbd></dt><dd>Collapse the sidebar</dd><dt><kbd>Esc</kbd></dt><dd>Close a panel or dialog</dd><dt><kbd>Enter</kbd></dt><dd>Save a capture (Shift+Enter for a new line)</dd></dl>
         </section>
       </div>
     </div>`;
@@ -58,7 +70,12 @@
   A['set-cat-add'] = () => { const i = document.getElementById('ccat'); M.addCaptureCategory(i.value); i.value = ''; };
   A['set-cat-del'] = (el) => { const list = M.settings().captureCats || []; M.saveSettings({ captureCats: list.filter((c) => c !== el.dataset.c) }); UI.toast(`Removed ${el.dataset.c}`, { undo: () => M.saveSettings({ captureCats: list }) }); };
   A['set-name'] = (el) => M.saveSettings({ name: el.value.trim() });
-  A['set-home'] = (el) => { const h = new Set(M.settings().homeHide || []); el.checked ? h.delete(el.dataset.k) : h.add(el.dataset.k); M.saveSettings({ homeHide: [...h] }); };
+  A['set-home'] = (el) => { const k = el.dataset.k, st = M.settings(), off = HQ.views.home.OFF.includes(k); const h = new Set((off ? st.homeShow : st.homeHide) || []); el.checked === off ? h.add(k) : h.delete(k); M.saveSettings(off ? { homeShow: [...h] } : { homeHide: [...h] }); };
+  A['set-home-mv'] = (el) => { const { k, p, n } = el.dataset, H = HQ.views.home, xs = H.ordered(p).map((x) => x[0]), i = xs.indexOf(k), j = i + Number(n); if (j < 0 || j >= xs.length) return; [xs[i], xs[j]] = [xs[j], xs[i]]; M.saveSettings({ homeOrder: H.PLACES.flatMap(([q]) => (q === p ? xs : H.ordered(q).map((x) => x[0]))) }); };
+  A['set-notice'] = (el) => M.saveSettings({ notices: { ...(M.settings().notices || {}), [el.dataset.k]: el.checked } });
+  A['set-quiet'] = (el) => M.saveSettings({ quiet: { ...(M.settings().quiet || {}), [el.dataset.k]: el.value } });
+  A['set-cov'] = (el) => M.saveSettings({ covers: { ...(M.settings().covers || {}), on: el.checked } });
+  A['set-tmdb'] = () => { M.saveSettings({ covers: { ...(M.settings().covers || {}), tmdb: document.getElementById('tmK').value.trim() } }); UI.toast('Saved'); document.activeElement?.blur(); HQ.app.render(true); };
   A['set-welcome'] = () => M.saveSettings({ welcomeDismissed: false });
   const backupText = () => JSON.stringify(S.exportData(), null, 1);
   A['set-export'] = async () => {
@@ -74,6 +91,7 @@
     if (r === 'unavailable') showText('Notes as Markdown', md);
     else if (r === 'saved') UI.toast('Notes exported');
   };
+  HQ.htmlToMd = htmlToMd;
   function htmlToMd(html) {
     const d = new DOMParser().parseFromString(U.sanitize(html || ''), 'text/html').body;
     const walk = (n) => [...n.childNodes].map((c) => {

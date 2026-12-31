@@ -165,6 +165,8 @@
     return `<ol class="tline">${[...by.entries()].map(([d, xs]) => `<li><h3>${U.esc(U.fmtDate(d))}</h3><ul>${xs.map((e) => `<li class="ev ev-${e.type}">${U.icon(EV_IC[e.type] || 'star')}<button class="linkish" data-act="pg-ev" data-type="${e.type}" data-id="${U.esc(e.refId)}">${U.esc(e.title)}</button>${e.meta ? `<span class="muted small">${U.esc(e.meta)}</span>` : ''}<span class="muted small ev-t">${U.esc(U.fmtStamp(e.at).split(', ').pop())}</span></li>`).join('')}</ul></li>`).join('')}</ol>`;
   }
 
+  HQ.charts = { card, table, hbars }; // shared with Finance and the Library
+
   /* ---------- tooltip + line crosshair (one shared tooltip, textContent only) ---------- */
   let tip = null;
   const showTip = (el, cx, cy) => {

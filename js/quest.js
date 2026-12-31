@@ -11,13 +11,14 @@
   const Q = (HQ.quest = {});
 
   /* ---------- configuration (kept inside the settings record) ---------- */
-  Q.XP_ACTIVITIES = [['simple', 'Complete a simple task'], ['medium', 'Complete a medium task'], ['complex', 'Complete a complex task'], ['milestone', 'Reach a project milestone'], ['project', 'Complete a project'], ['note', 'Create a meaningful note (40+ words)'], ['checklist', 'Complete a checklist'], ['reflection', 'Write a daily reflection'], ['weekly', 'Complete a weekly review'], ['pomodoro', 'Complete a focus session']];
+  Q.XP_ACTIVITIES = [['simple', 'Complete a simple task'], ['medium', 'Complete a medium task'], ['complex', 'Complete a complex task'], ['milestone', 'Reach a project milestone'], ['learning', 'Reach a learning milestone'], ['project', 'Complete a project'], ['note', 'Create a meaningful note (40+ words)'], ['checklist', 'Complete a checklist'], ['reflection', 'Write a daily reflection'], ['weekly', 'Complete a weekly review'], ['pomodoro', 'Complete a focus session']];
   Q.DEFAULTS = {
     enabled: true, intensity: 'balanced', started: '',
-    xp: { simple: 10, medium: 20, complex: 35, milestone: 50, project: 100, note: 10, checklist: 15, reflection: 10, weekly: 30, pomodoro: 10 },
+    xp: { simple: 10, medium: 20, complex: 35, milestone: 50, learning: 50, project: 100, note: 10, checklist: 15, reflection: 10, weekly: 30, pomodoro: 10 },
     partial: 'proportional', // interrupted focus sessions: 'proportional' share of the session XP, or 'none'
     minFocusMin: 10, // sessions planned shorter than this are recorded but earn no XP (no inflating by tiny sessions)
     dailyFocusCap: 8, // focus sessions per day that earn XP; more are recorded, never rewarded (no rewarding overwork)
+    personalXp: true, // household and other personal tasks earn XP like any other
     rhythm: true, rhythmDays: 3, // optional, flexible weekly rhythm: N active or rest days in a week
     theme: 'cobalt', title: '', homeWidgets: [],
     categories: ['Academic', 'Professional', 'Entrepreneurial', 'Personal'],
@@ -294,8 +295,8 @@
   Q.awards = () => {
     const c = Q.cfg(), X = c.xp, x = Q.index(), out = [];
     const add = (key, activity, refId, xp, at, label) => { if (xp > 0 && at) out.push({ key, activity, refId, xp: Math.round(xp), at, label }); };
-    for (const e of x.done) add(e.recurring ? `task:${e.t.id}:${e.at}` : `task:${e.t.id}`, 'task', e.t.id, X[Q.size(e.t)] ?? X.simple, e.at, `Completed “${e.t.title}”`);
-    for (const e of x.ms) add(`ms:${e.p.id}:${e.m.id}`, 'milestone', e.p.id, X.milestone, e.at, `Milestone “${e.m.title}”`);
+    for (const e of x.done) if (c.personalXp || e.t.area !== 'personal') add(e.recurring ? `task:${e.t.id}:${e.at}` : `task:${e.t.id}`, 'task', e.t.id, X[Q.size(e.t)] ?? X.simple, e.at, `Completed “${e.t.title}”`);
+    for (const e of x.ms) add(`ms:${e.p.id}:${e.m.id}`, 'milestone', e.p.id, e.p.learning ? X.learning : X.milestone, e.at, `Milestone “${e.m.title}”`);
     for (const e of x.projectsDone) add(`project:${e.p.id}`, 'project', e.p.id, X.project, e.at, `Completed project “${e.p.title}”`);
     for (const n of x.meaningful) add(`note:${n.id}`, 'note', n.id, X.note, n.createdAt, `Wrote “${M.displayTitle(n)}”`);
     for (const e of x.runs) add(`clrun:${e.r.id}`, 'checklist', e.r.id, X.checklist, e.at, `Completed checklist “${e.r.title}”`);
@@ -325,6 +326,7 @@
     try {
       const c = Q.cfg(); const first = !c.started; const now = U.nowIso(); const writes = [];
       const before = Q.total();
+      if (['local', 'synced'].includes(S.status.mode)) { const back = M.settlePoints(); if (back.length) Q.listeners.forEach((f) => f({ gained: [], fresh: [], newAch: [], completedQuests: [], before, after: before, returned: back })); }
       /* quests: auto-complete when the objective is met; repeating quests get their next period */
       for (const q of S.all('quest')) {
         if (q.deleted || q.status !== 'active' || q.metric === 'manual' || Q.snoozed(q)) continue;
@@ -361,7 +363,7 @@
     } finally { running = false; }
   };
   const soon = U.debounce(() => Q.evaluateNow(), 350);
-  Q.start = () => { ready = true; S.on((why) => { if (why !== 'status' && why !== 'caps') soon(); }); Q.evaluateNow(); };
+  Q.start = () => { ready = true; S.on((why) => { if ((why !== 'status' || M.spent() > Q.total()) && why !== 'caps') soon(); }); Q.evaluateNow(); };
 
   /* ---------- activity timeline (derived ActivityEvents: id, type, refId, at, title, meta) ---------- */
   Q.EVENT_TYPES = [['task', 'Tasks completed'], ['project', 'Projects'], ['milestone', 'Milestones'], ['focus', 'Focus sessions'], ['achievement', 'Achievements'], ['note', 'Notes created'], ['quest', 'Quests & goals'], ['level', 'Levels']];

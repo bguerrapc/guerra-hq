@@ -8,14 +8,16 @@
   V.render = (arg) => {
     const p = arg && S.get(arg);
     if (p && p.type === 'project') return page(p);
-    const all = M.projects(true);
+    st.learn = arg === 'learning';
+    const all = M.projects(true).filter((x) => !!x.learning === st.learn);
     const xs = all.filter((x) => (st.status === 'open' ? ['active', 'planning', 'on_hold'].includes(x.status) && !x.archived : st.status === 'all' ? true : x.status === st.status));
     const top = xs.filter((x) => !x.parentId || !xs.some((y) => y.id === x.parentId));
     const cnt = (k) => all.filter((x) => (k === 'open' ? ['active', 'planning', 'on_hold'].includes(x.status) && !x.archived : k === 'all' ? true : x.status === k)).length;
-    return `<header class="ph"><div><h1>Projects</h1><p>Projects keep their tasks, notes and history even when they are quiet. Nothing is archived unless you choose to.</p></div>
-      <div class="ph-actions"><button class="btn primary" data-act="p-new">${U.icon('plus')} New project</button></div></header>
+    return `<header class="ph"><div><h1>Projects</h1><p>${st.learn ? 'What you are learning, with a level to reach and milestones on the way.' : 'Projects keep their tasks, notes and history even when they are quiet. Nothing is archived unless you choose to.'}</p></div>
+      <div class="ph-actions">${st.learn ? `<button class="btn primary" data-act="le-new">${U.icon('plus')} New learning path</button>` : `<button class="btn primary" data-act="p-new">${U.icon('plus')} New project</button>`}</div></header>
+    <div class="toolbar" style="margin-bottom:8px"><nav class="seg" aria-label="Kind"><a href="#projects" class="${st.learn ? '' : 'on'}">Projects</a><a href="#projects-learning" class="${st.learn ? 'on' : ''}">Learning</a></nav></div>
     <div class="toolbar"><div class="seg" role="tablist">${[['open', 'In motion'], ...M.PROJECT_STATUS, ['all', 'All']].map(([k, l]) => `<button role="tab" class="${st.status === k ? 'on' : ''}" aria-selected="${st.status === k}" data-act="p-status-filter" data-s="${k}">${l} <span class="muted">${cnt(k)}</span></button>`).join('')}</div></div>
-    ${top.length ? `<div class="pgrid">${top.sort((a, b) => (M.PRI_RANK[a.priority] - M.PRI_RANK[b.priority]) || (a.dueDate || '9').localeCompare(b.dueDate || '9')).map(pcard).join('')}</div>` : UI.empty('No projects here', 'A project is any outcome that needs more than one step.', `<button class="btn sm primary" data-act="p-new">${U.icon('plus')} New project</button>`)}`;
+    ${st.learn ? HQ.learning.list(st.status) : top.length ? `<div class="pgrid">${top.sort((a, b) => (M.PRI_RANK[a.priority] - M.PRI_RANK[b.priority]) || (a.dueDate || '9').localeCompare(b.dueDate || '9')).map(pcard).join('')}</div>` : UI.empty('No projects here', 'A project is any outcome that needs more than one step.', `<button class="btn sm primary" data-act="p-new">${U.icon('plus')} New project</button>`)}`;
   };
   function pcard(p) {
     const pr = M.progress(p.id), na = M.nextAction(p.id), subs = S.live('project').filter((x) => x.parentId === p.id && !x.deleted);
@@ -29,8 +31,8 @@
 
   /* ---------- project page ---------- */
   function page(p) {
-    const pr = M.progress(p.id); const parents = M.projects(true).filter((x) => x.id !== p.id && !M.wouldCycle(p.id, x.id));
-    return `<div class="toolbar"><a class="btn sm ghost" href="#projects">${U.icon('left')} Projects</a>${p.parentId && S.get(p.parentId) ? `<span class="muted small">Part of <a href="#open-${p.parentId}">${U.esc(M.displayTitle(S.get(p.parentId)))}</a></span>` : ''}</div>
+    const pp = p.learning && M.pathProgress(p), pr = pp || M.progress(p.id); const parents = M.projects(true).filter((x) => x.id !== p.id && !M.wouldCycle(p.id, x.id));
+    return `<div class="toolbar"><a class="btn sm ghost" href="#projects${p.learning ? '-learning' : ''}">${U.icon('left')} ${p.learning ? 'Learning' : 'Projects'}</a>${p.parentId && S.get(p.parentId) ? `<span class="muted small">Part of <a href="#open-${p.parentId}">${U.esc(M.displayTitle(S.get(p.parentId)))}</a></span>` : ''}</div>
     ${p.deleted ? `<div class="card" style="margin-bottom:12px">This project is in Trash; its tasks are untouched. <button class="btn sm" data-act="p-restore" data-id="${p.id}">Restore</button></div>` : ''}
     <header class="proj-h">
       <label class="sr" for="pT">Project name</label><input id="pT" class="note-title" value="${U.esc(p.title)}" data-change="p-field" data-id="${p.id}" data-k="title">
@@ -39,8 +41,8 @@
         <label>Priority <select data-change="p-field" data-id="${p.id}" data-k="priority">${UI.opts(M.PRIORITY, p.priority || 'none')}</select></label>
         <label>Start <input type="date" value="${U.esc(p.startDate)}" data-change="p-field" data-id="${p.id}" data-k="startDate"></label>
         <label>Deadline <input type="date" value="${U.esc(p.dueDate)}" data-change="p-field" data-id="${p.id}" data-k="dueDate"></label>
-        <span class="proj-prog"><span class="prog"><i style="width:${pr.pct}%"></i></span><span class="small muted">${pr.pct}% · ${pr.done}/${pr.total} tasks</span></span>
-      </div>
+        <span class="proj-prog"><span class="prog"><i style="width:${pr.pct}%"></i></span><span class="small muted">${pr.pct}% · ${pp ? U.esc(pp.how) : `${pr.done}/${pr.total} tasks`}</span></span>
+      </div>${p.status === 'completed' ? `<div class="chips" style="margin-top:10px"><button class="btn sm" data-act="j-from" data-project="${p.id}">${U.icon('journal')} Write about it in the Journal</button>${M.rewards().filter((r) => r.special && r.special.projectId === p.id && M.rewardState(r) !== 'cancelled' && !M.redemption(r)).map((r) => `<a class="btn sm" href="#open-${r.id}">${U.icon('gift')} Reward waiting: ${U.esc(r.title)}</a>`).join('')}</div>` : ''}
     </header>
     <div class="toolbar"><div class="seg" role="tablist" aria-label="Project views">${TABS.map(([k, l]) => `<button role="tab" class="${st.tab === k ? 'on' : ''}" aria-selected="${st.tab === k}" data-act="p-tab" data-t="${k}">${l}</button>`).join('')}</div></div>
     <div>${tab(p, parents)}</div>`;
@@ -79,9 +81,9 @@
         <section class="card section"><div class="card-h"><h2>Completed <span class="muted small">${done.length}</span></h2></div>${done.length ? ul(done.slice(0, 6)) : '<p class="muted small">Completed tasks will be listed here.</p>'}</section>
       </div><div>
         <section class="card"><div class="card-h"><h2>${U.icon('milestone')} Milestones</h2></div>
-          ${ms.length ? `<ul class="tlist">${ms.map((m) => `<li class="trow ${m.done ? 'done' : ''}"><input type="checkbox" class="cbx" data-act="p-ms-toggle" data-id="${p.id}" data-m="${m.id}" ${m.done ? 'checked' : ''} aria-label="Milestone reached"><span class="trow-main" style="cursor:default"><span class="trow-title">${U.esc(m.title)}</span><span class="trow-meta">${m.date ? `<span class="due ${!m.done && m.date < U.today() ? 'past' : ''}">${U.icon('milestone')}${U.esc(U.fmtDate(m.date))}</span>` : '<span>No date</span>'}</span></span><button class="icon-btn sm" data-act="p-ms-del" data-id="${p.id}" data-m="${m.id}" aria-label="Remove milestone">${U.icon('x')}</button></li>`).join('')}</ul>` : '<p class="muted small">Milestones mark meaningful points on the way.</p>'}
+          ${ms.length ? `<ul class="tlist">${ms.map((m) => `<li class="trow ${m.done ? 'done' : ''}"><input type="checkbox" class="cbx" data-act="p-ms-toggle" data-id="${p.id}" data-m="${m.id}" ${m.done ? 'checked' : ''} aria-label="Milestone reached"><button class="trow-main" data-act="p-ms-edit" data-id="${p.id}" data-m="${m.id}"><span class="trow-title">${U.esc(m.title)}</span>${m.body ? `<span class="muted small">${U.esc(U.clip(m.body, 120))}</span>` : ''}<span class="trow-meta">${m.status === 'doing' && !m.done ? '<span class="st st-in_progress">In progress</span>' : ''}${m.done && m.doneAt ? `<span>Reached ${U.esc(U.fmtDate(HQ.quest.dOf(m.doneAt)))}</span>` : ''}${m.mediaId && S.get(m.mediaId) ? `<span>${U.icon('library')}${U.esc(U.clip(S.get(m.mediaId).title, 40))}</span>` : ''}${m.date ? `<span class="due ${!m.done && m.date < U.today() ? 'past' : ''}">${U.icon('milestone')}${U.esc(U.fmtDate(m.date))}</span>` : '<span>No date</span>'}</span></button><button class="icon-btn sm" data-act="p-ms-del" data-id="${p.id}" data-m="${m.id}" aria-label="Remove milestone">${U.icon('x')}</button></li>`).join('')}</ul>` : '<p class="muted small">Milestones mark meaningful points on the way.</p>'}
           <form class="quick-add" data-submit="p-ms-add" data-id="${p.id}" style="margin-top:8px;flex-wrap:wrap"><input name="t" placeholder="Milestone" aria-label="Milestone name" style="flex:2 1 140px"><input name="d" type="date" aria-label="Milestone date" style="flex:1 1 120px"><button class="btn sm" type="submit">Add</button></form></section>
-        ${focusCard(p)}
+        ${p.learning ? HQ.learning.card(p) : ''}${focusCard(p)}
         <section class="card section"><div class="card-h"><h2>${U.icon('notes')} Related notes</h2><button class="btn sm ghost" data-act="n-new" data-project="${p.id}">${U.icon('plus')} New</button></div>
           ${notes.length ? `<ul class="mini">${notes.map((n) => `<li><a class="t" href="#open-${n.id}">${U.esc(M.displayTitle(n))}</a><span class="m">${U.esc(U.ago(n.updatedAt))}</span></li>`).join('')}</ul>` : '<p class="muted small">Link a note to this project from the note’s side panel.</p>'}</section>
         <section class="card section"><div class="card-h"><h2>Recent activity</h2></div><ul class="hist">${activity(p).slice(0, 12).map((h) => `<li><time>${U.esc(U.fmtStamp(h.at))}</time>${U.esc(h.text)}</li>`).join('') || '<li class="muted">Nothing yet</li>'}</ul></section>
@@ -174,7 +176,16 @@
     if (d && !U.isDate(d)) throw new HQ.ValidationError('That date is not valid.');
     const p = M.clone(S.get(el.dataset.id)); p.milestones = [...(p.milestones || []), { id: U.uid(), title: t, date: d, done: false }]; M.log(p, `Milestone added: ${t}`); S.put(p);
   };
-  A['p-ms-toggle'] = (el) => { const p = M.clone(S.get(el.dataset.id)); const m = p.milestones.find((x) => x.id === el.dataset.m); m.done = !m.done; if (m.done) m.doneAt = U.nowIso(); else delete m.doneAt; M.log(p, `${m.done ? 'Milestone reached' : 'Milestone reopened'}: ${m.title}`); S.put(p); };
+  V.reach = (pid, mid, on) => { const p = M.clone(S.get(pid)); const m = p.milestones.find((x) => x.id === mid); if (!m || m.done === on) return; m.done = on; if (on) m.doneAt = U.nowIso(); else delete m.doneAt; M.log(p, `${on ? 'Milestone reached' : 'Milestone reopened'}: ${m.title}`); S.put(p); if (on && p.learning && M.noticeOn('learning') && !M.quietNow()) UI.toast(`Learning milestone reached: ${m.title}`, { undo: () => V.reach(pid, mid, false) }); };
+  A['p-ms-toggle'] = (el) => V.reach(el.dataset.id, el.dataset.m, !S.get(el.dataset.id).milestones.find((x) => x.id === el.dataset.m).done);
+  A['p-ms-edit'] = async (el) => {
+    const { id, m: mid } = el.dataset; const p0 = S.get(id), m0 = p0.milestones.find((x) => x.id === mid); const media = [...new Set([...M.linkedMedia(id), S.get(m0.mediaId)].filter(Boolean))];
+    const v = await UI.form('Milestone', [{ name: 'title', label: 'Milestone', required: true, value: m0.title }, { name: 'body', label: 'Description', type: 'textarea', rows: 2, value: m0.body || '' }, { name: 'status', label: 'Status', type: 'select', options: [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Reached']], value: m0.done ? 'done' : m0.status === 'doing' ? 'doing' : 'todo' }, { name: 'date', label: 'Date', type: 'date', value: m0.date || '', hint: 'optional' }, { name: 'doneOn', label: 'Reached on', type: 'date', value: m0.done && m0.doneAt ? HQ.quest.dOf(m0.doneAt) : '', hint: 'when it is reached' },
+      ...(media.length ? [{ name: 'mediaId', label: 'Done with this Library item', type: 'select', options: [['', 'None'], ...media.map((r) => [r.id, r.title])], value: m0.mediaId || '' }] : []), { name: 'res', label: 'Resources', type: 'textarea', rows: 2, value: (m0.res || []).join('\n'), hint: 'one link or title per line' }, { name: 'notes', label: 'Notes', type: 'textarea', rows: 3, value: m0.notes || '' }], 'Save');
+    if (!v) return; if (v.date && !U.isDate(v.date)) throw new HQ.ValidationError('That date is not valid.'); if (v.doneOn && (!U.isDate(v.doneOn) || v.doneOn > U.today())) throw new HQ.ValidationError('It can only have been reached today or earlier.');
+    const p = M.clone(S.get(id)), m = p.milestones.find((x) => x.id === mid); if (!m) return; Object.assign(m, { title: v.title.trim(), body: v.body, date: v.date, notes: v.notes, res: v.res.split('\n').map((x) => x.trim()).filter(Boolean), status: v.status === 'doing' ? 'doing' : '', mediaId: v.mediaId ?? m.mediaId ?? '' });
+    const was = m.done; m.done = v.status === 'done'; if (m.done) { if (!was || (v.doneOn && v.doneOn !== HQ.quest.dOf(m.doneAt))) m.doneAt = v.doneOn && v.doneOn !== U.today() ? new Date(U.parseD(v.doneOn).setHours(12)).toISOString() : U.nowIso(); } else delete m.doneAt; if (was !== m.done) M.log(p, `${m.done ? 'Milestone reached' : 'Milestone reopened'}: ${m.title}`); S.put(p);
+  };
   A['p-ms-del'] = (el) => { const p0 = M.clone(S.get(el.dataset.id)); const p = M.clone(p0); p.milestones = p.milestones.filter((x) => x.id !== el.dataset.m); S.put(p); UI.toast('Milestone removed', { undo: () => S.put(p0) }); };
   A['p-archive'] = (el) => { const id = el.dataset.id; M.setArchived(id, true); UI.toast('Project archived. Its tasks and notes are kept with it.', { undo: () => M.setArchived(id, false) }); };
   A['p-unarchive'] = (el) => { M.setArchived(el.dataset.id, false); UI.toast('Project restored'); };

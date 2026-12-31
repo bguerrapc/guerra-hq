@@ -78,7 +78,7 @@
     if (f.type === 'select') ctl = `<select id="${id}" name="${f.name}">${UI.opts(f.options, v)}</select>`;
     else if (f.type === 'textarea') ctl = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 4}" placeholder="${U.esc(f.placeholder || '')}">${U.esc(v)}</textarea>`;
     else if (f.type === 'checkbox') return `<label class="check-line"><input type="checkbox" name="${f.name}" ${v ? 'checked' : ''}> ${U.esc(f.label)}</label>`;
-    else ctl = `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${U.esc(v)}" placeholder="${U.esc(f.placeholder || '')}" ${f.required ? 'required' : ''} ${f.autofocus ? 'autofocus' : ''} ${f.min != null ? `min="${f.min}"` : ''}>`;
+    else ctl = `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${U.esc(v)}" placeholder="${U.esc(f.placeholder || '')}" ${f.type === 'password' ? 'autocomplete="new-password"' : ''} ${f.list ? `list="${id}-l"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.required ? 'required' : ''} ${f.autofocus ? 'autofocus' : ''} ${f.min != null ? `min="${f.min}"` : ''}>${f.list ? `<datalist id="${id}-l">${f.list.map((x) => `<option value="${U.esc(x)}">`).join('')}</datalist>` : ''}`;
     return `<div class="fld ${f.cls || ''}">${lab}${ctl}</div>`;
   };
   UI.readForm = (form) => { const o = {}; for (const el of form.elements) { if (!el.name) continue; o[el.name] = el.type === 'checkbox' ? el.checked : el.value; } return o; };
@@ -91,6 +91,8 @@
     const od = M.isOverdue(t);
     return `<span class="due ${od ? 'past' : t.dueDate === U.today() ? 'now' : ''}" title="Deadline">${U.icon('calendar')}${U.esc(od ? 'Was due ' + U.fmtDate(t.dueDate) : U.fmtDate(t.dueDate))}</span>`;
   };
+  UI.stars = (v, act, id) => `<span class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="${v >= n ? 'on' : ''}" aria-pressed="${v === n}" aria-label="${n} of 5" data-act="${act}" data-id="${id}" data-n="${n}">${U.icon('star')}</button>`).join('')}</span>`;
+  UI.starsText = (v) => (v ? `<span class="stars sm" aria-label="${v} of 5">${[1, 2, 3, 4, 5].map((n) => `<i class="${v >= n ? 'on' : ''}">${U.icon('star')}</i>`).join('')}</span>` : '');
   UI.empty = (title, text, action = '') => `<div class="empty"><p class="empty-t">${U.esc(title)}</p><p>${U.esc(text)}</p>${action}</div>`;
   UI.statusPill = (s, list = M.TASK_STATUS) => `<span class="st st-${s}">${U.esc(M.label(list, s))}</span>`;
 
@@ -103,12 +105,13 @@
     const meta = [
       o.hideProject || !proj ? '' : `<span class="meta-proj">${U.icon('projects')}${U.esc(M.displayTitle(proj))}</span>`,
       UI.due(t),
+      t.location ? `<span class="muted" title="Place">${U.icon('pin')}${U.esc(t.location)}</span>` : '',
       t.startDate && !t.dueDate && t.startDate > U.today() ? `<span class="muted">Starts ${U.esc(U.fmtDate(t.startDate))}</span>` : '',
       subs.length ? `<span class="muted" title="Subtasks">${U.icon('checklists')}${sd}/${subs.length}</span>` : '',
       bl ? `<span class="blocked">Waiting on ${U.plural(bl, 'task')}</span>` : '',
       t.status === 'waiting' ? `<span class="st st-waiting">Waiting${t.waitingOn ? ' · ' + U.esc(t.waitingOn) : ''}</span>` : '',
       t.status === 'in_progress' ? '<span class="st st-in_progress">In progress</span>' : '',
-      t.recur && t.recur.freq ? `<span class="muted" title="Repeats">${U.icon('repeat')}</span>` : '',
+      t.recur && t.recur.freq ? `<span class="muted" title="${U.esc(M.repeatText(t.recur))}">${U.icon('repeat')}</span>` : '',
       t.remindDate && !t.remindDone && M.isOpen(t) ? `<span class="muted" title="Reminder ${U.esc(U.fmtDate(t.remindDate, { rel: false }) + ' ' + (t.remindTime || ''))}">${U.icon('bell')}</span>` : '',
       t.estMin ? `<span class="muted" title="Estimate">${U.icon('clock')}${U.esc(U.fmtMin(t.estMin))}</span>` : '',
       HQ.quest && HQ.quest.focusByTask().get(t.id) >= 1 ? `<span class="muted" title="Focused with the timer">${U.icon('timer')}${U.esc(U.fmtMin(Math.round(HQ.quest.focusByTask().get(t.id))))}</span>` : '',
@@ -124,8 +127,9 @@
 
   /* ---------- attachments & links (shared by every record type) ---------- */
   UI.attachments = (r) => `<div class="attach">
-      <ul class="att-list">${(r.attachments || []).map((a) => `<li>${U.icon(/^image\//.test(a.mime) ? 'image' : 'clip')}${S.fileUrl(a) ? `<a href="${U.esc(S.fileUrl(a))}" target="_blank" rel="noopener" ${/^image\//.test(a.mime) && a.file ? '' : `download="${U.esc(a.name)}"`}>${U.esc(a.name)}</a>` : `<span title="This file stayed in the first Headquarters. Download it there and attach it here again.">${U.esc(a.name)} <span class="muted small">(still in the old Headquarters)</span></span>`}<span class="muted">${Math.max(1, Math.round((a.size || 0) / 1024))} KB</span><button class="icon-btn sm" data-act="att-del" data-rid="${r.id}" data-aid="${a.id}" aria-label="Remove ${U.esc(a.name)}">${U.icon('x')}</button></li>`).join('')}</ul>
+      <ul class="att-list">${(r.attachments || []).map((a) => `<li>${U.icon(a.enc ? 'lock' : /^image\//.test(a.mime) ? 'image' : 'clip')}${a.enc && S.fileUrl(a) ? `<button class="linkish" style="flex:1" data-act="att-unlock" data-rid="${r.id}" data-aid="${a.id}">${U.esc(a.name)}</button>` : S.fileUrl(a) ? `<a href="${U.esc(S.fileUrl(a))}" target="_blank" rel="noopener" ${/^image\//.test(a.mime) && a.file ? '' : `download="${U.esc(a.name)}"`}>${U.esc(a.name)}</a>` : `<span title="This file stayed in the first Headquarters. Download it there and attach it here again.">${U.esc(a.name)} <span class="muted small">(still in the old Headquarters)</span></span>`}<span class="muted">${Math.max(1, Math.round((a.size || 0) / 1024))} KB</span><button class="icon-btn sm" data-act="att-del" data-rid="${r.id}" data-aid="${a.id}" aria-label="Remove ${U.esc(a.name)}">${U.icon('x')}</button></li>`).join('')}</ul>
       <label class="btn sm ghost file-btn">${U.icon('clip')} Attach file<input type="file" data-act="att-add" data-rid="${r.id}" hidden></label>
+      ${r.type === 'ref' && r.kind !== 'supply' ? `<label class="btn sm ghost file-btn">${U.icon('lock')} Attach with a passphrase<input type="file" data-act="att-lock" data-rid="${r.id}" hidden></label>` : ''}
     </div>`;
   UI.links = (r) => `<div class="links">
       <ul class="att-list">${(r.links || []).map((l, i) => `<li>${U.icon('link')}<a href="${U.esc(U.safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${U.esc(l.title || l.url)}</a><button class="icon-btn sm" data-act="link-del" data-rid="${r.id}" data-i="${i}" aria-label="Remove link">${U.icon('x')}</button></li>`).join('')}</ul>
@@ -140,6 +144,23 @@
       const c = M.clone(S.get(el.dataset.rid)); c.links = [...(c.links || []), { url, title: v.title.trim() }]; S.put(c);
     },
     'link-del': (el) => { const c = M.clone(S.get(el.dataset.rid)); const [l] = c.links.splice(+el.dataset.i, 1); S.put(c); UI.toast('Link removed', { undo: () => { const n = M.clone(S.get(c.id)); n.links = [...(n.links || []), l]; S.put(n); } }); },
+  };
+  /* A file sealed with a passphrase before it is stored: AES-GCM, with the key made from the passphrase by PBKDF2. Its real name is inside. */
+  const keyOf = async (pass, salt, iter) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const b64 = (b) => btoa(String.fromCharCode(...b)), un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); const ITER = 600000;
+  UI.common['att-lock'] = async (input) => {
+    const file = input.files && input.files[0], rid = input.dataset.rid; input.value = ''; if (!file) return; if (file.size > 19 * 1024 * 1024) throw new HQ.ValidationError('That file is larger than 19 MB.');
+    const v = await UI.form('Protect this file', [{ name: 'label', label: 'Name to show', value: 'Protected file', hint: 'the only part others could read' }, { name: 'a', label: 'Passphrase', type: 'password', required: true, autofocus: true, hint: '8 characters or more. It is not stored anywhere: without it the file cannot be opened again' }, { name: 'b', label: 'Repeat it', type: 'password', required: true }], 'Protect and attach');
+    if (!v) return; if (v.a.length < 8) throw new HQ.ValidationError('Use at least 8 characters.'); if (v.a !== v.b) throw new HQ.ValidationError('The two passphrases do not match.');
+    UI.toast('Protecting the file…'); const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); const head = new TextEncoder().encode(JSON.stringify({ name: file.name, mime: file.type })); const plain = new Uint8Array(await new Blob([new Uint32Array([head.length]), head, file]).arrayBuffer());
+    const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(v.a, salt, ITER), plain); const a = await S.uploadFile(new File([sealed], v.label.trim() || 'Protected file', { type: 'application/octet-stream' }));
+    const c = M.clone(S.get(rid)); c.attachments = [...(c.attachments || []), { ...a, enc: { v: 1, iter: ITER, salt: b64(salt), iv: b64(iv) } }]; S.put(c); UI.toast('Protected and attached. Keep the passphrase somewhere safe.');
+  };
+  UI.common['att-unlock'] = async (el) => {
+    const a = (S.get(el.dataset.rid).attachments || []).find((x) => x.id === el.dataset.aid); if (!a) return; const v = await UI.form('Open a protected file', [{ name: 'p', label: 'Passphrase', type: 'password', required: true, autofocus: true }], 'Open'); if (!v) return;
+    let buf; if (a.data) buf = un64(a.data.slice(a.data.indexOf(',') + 1)); else { const r = await fetch(S.fileUrl(a)); if (!r.ok) throw new HQ.ValidationError('This file is not on this device yet, and Google Drive is not reachable.'); buf = await r.arrayBuffer(); }
+    let out; try { out = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(a.enc.iv) }, await keyOf(v.p, un64(a.enc.salt), a.enc.iter), buf)); } catch { throw new HQ.ValidationError('That passphrase does not open this file.'); }
+    const n = new DataView(out.buffer).getUint32(0, true); const head = JSON.parse(new TextDecoder().decode(out.subarray(4, 4 + n))); await S.save(head.name, out.subarray(4 + n), head.mime || 'application/octet-stream'); UI.toast(`Saved an open copy of ${head.name} to this device’s downloads.`);
   };
   UI.onFile = async (input) => {
     const file = input.files && input.files[0]; if (!file) return;

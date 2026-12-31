@@ -9,12 +9,12 @@
 
   const NAV = [
     ['home', 'Home', 'home'], ['inbox', 'Brain Dump', 'inbox'], ['focus', 'Today & focus', 'focus'], ['objectives', 'Objectives', 'target'], ['tasks', 'Tasks', 'tasks'], ['matrix', 'Priority board', 'matrix'], ['projects', 'Projects', 'projects'],
-    ['notes', 'Notes', 'notes'], ['checklists', 'Checklists', 'checklists'], ['calendar', 'Calendar', 'calendar'], ['personal', 'Personal', 'personal'],
+    ['notes', 'Notes', 'notes'], ['checklists', 'Checklists', 'checklists'], ['calendar', 'Calendar', 'calendar'], ['personal', 'Personal', 'personal'], ['finance', 'Finance', 'wallet'], ['library', 'Library', 'library'],
     ['journal', 'Journal', 'journal', 'private'], ['assistant', 'GUERRA BRAIN', 'idea', '', 'ai'],
     ['-', 'Guerra Quest'], ['quest', 'Quest board', 'trophy', '', 'quest'], ['timer', 'Focus timer', 'timer'], ['progress', 'Progress', 'chart'],
     ['-', ''], ['archive', 'Archive & trash', 'archive'], ['sync', 'Google Drive & sync', 'cloud'], ['settings', 'Settings & data', 'settings'],
   ];
-  const TYPE_VIEW = { objective: 'objectives', task: 'tasks', inbox: 'inbox', note: 'notes', project: 'projects', cltpl: 'checklists', clrun: 'checklists', journal: 'journal', event: 'calendar', idea: 'personal', ref: 'personal', day: 'focus', folder: 'notes', quest: 'quest', session: 'timer', week: 'review', xp: 'quest', ach: 'quest', preset: 'timer' };
+  const TYPE_VIEW = { objective: 'objectives', task: 'tasks', inbox: 'inbox', note: 'notes', project: 'projects', cltpl: 'checklists', clrun: 'checklists', journal: 'journal', event: 'calendar', idea: 'personal', ref: 'personal', day: 'focus', folder: 'notes', quest: 'quest', session: 'timer', week: 'review', xp: 'quest', ach: 'quest', preset: 'timer', money: 'finance', goal: 'finance', media: 'library', activity: 'library', reward: 'quest' };
   App.hrefFor = (r) => '#open-' + r.id;
 
   function renderNav() {
@@ -113,7 +113,7 @@
     if (e.key === 'Escape') { if (document.querySelector('.modal-back')) return; if (UI.drawer.isOpen()) { UI.drawer.close(); App.render(); } else if (document.body.classList.contains('nav-open')) document.body.classList.remove('nav-open'); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#gq').focus(); $('#gq').select(); return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal-back')) return;
-    if (gPending) { gPending = false; const to = { h: 'home', i: 'inbox', f: 'focus', t: 'tasks', p: 'projects', n: 'notes', c: 'checklists', l: 'calendar', e: 'personal', j: 'journal', a: 'archive', s: 'settings', q: 'quest', o: 'timer', b: 'matrix', v: 'objectives', d: 'sync', x: 'assistant', r: 'progress', w: 'review' }[e.key.toLowerCase()]; if (to && V[to]) { e.preventDefault(); App.go(to); } return; }
+    if (gPending) { gPending = false; const to = { h: 'home', i: 'inbox', f: 'focus', t: 'tasks', p: 'projects', n: 'notes', c: 'checklists', l: 'calendar', e: 'personal', j: 'journal', a: 'archive', s: 'settings', q: 'quest', o: 'timer', b: 'matrix', v: 'objectives', d: 'sync', x: 'assistant', r: 'progress', w: 'review', m: 'finance', y: 'library' }[e.key.toLowerCase()]; if (to && V[to]) { e.preventDefault(); App.go(to); } return; }
     if (e.key === 'g' || e.key === 'G') { gPending = true; setTimeout(() => (gPending = false), 1200); return; }
     if (e.key === '/') { e.preventDefault(); $('#gq').focus(); }
     else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); App.capture(); }
@@ -163,7 +163,7 @@
     setTimeout(() => S.snapshot().catch(() => {}), 4000);
     /* Gentle in-app reminders: one quiet toast per reminder per visit. No sounds, no repeats. */
     const shown = new Set();
-    const check = () => { for (const r of M.reminders()) if (r.due && !shown.has(r.key)) { shown.add(r.key); UI.toast(`Reminder: ${M.displayTitle(r.rec)}`, { ms: 12000, action: { label: 'Open', fn: () => { location.hash = 'open-' + r.rec.id; } } }); if (App.view === 'home') App.render(); } };
+    const check = () => { if (M.quietNow()) return; for (const r of M.reminders()) if (r.due && !shown.has(r.key)) { shown.add(r.key); UI.toast(r.text || `Reminder: ${M.displayTitle(r.rec)}`, { ms: 12000, action: { label: 'Open', fn: () => { location.hash = r.href || 'open-' + r.rec.id; } } }); if (App.view === 'home') App.render(); } };
     setTimeout(check, 2500); setInterval(check, 30000);
   }
   /* Offline shell. A new version waits until the owner agrees, so nothing changes in the middle of work. */

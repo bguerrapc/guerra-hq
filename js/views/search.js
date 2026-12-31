@@ -1,7 +1,7 @@
 /* Guerra HQ — global search & retrieval across every section. */
 (() => {
   const U = HQ.util, S = HQ.store, M = HQ.model, UI = HQ.ui, A = HQ.acts;
-  const TYPES = [['task', 'Tasks'], ['objective', 'Objectives'], ['project', 'Projects'], ['note', 'Notes'], ['cltpl', 'Checklists'], ['clrun', 'Checklist runs'], ['inbox', 'Brain Dump'], ['event', 'Appointments'], ['ref', 'References'], ['idea', 'Ideas'], ['day', 'Daily plans'], ['journal', 'Journal']];
+  const TYPES = [['task', 'Tasks'], ['objective', 'Objectives'], ['project', 'Projects'], ['note', 'Notes'], ['cltpl', 'Checklists'], ['clrun', 'Checklist runs'], ['inbox', 'Brain Dump'], ['event', 'Appointments'], ['ref', 'References'], ['idea', 'Ideas'], ['day', 'Daily plans'], ['media', 'Library'], ['money', 'Finance'], ['goal', 'Financial goals'], ['reward', 'Store'], ['journal', 'Journal']];
   const f = { types: new Set(), from: '', to: '', tag: '', category: '', archived: true, journal: false };
   const V = (HQ.views.search = { title: 'Search', query: '' });
 

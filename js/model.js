@@ -16,21 +16,22 @@
   M.MOODS = [['great', 'Great'], ['good', 'Good'], ['okay', 'Okay'], ['low', 'Low'], ['rough', 'Rough']];
   M.RECUR = [['', 'Does not repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']];
   M.CLASSIFY = [['task', 'Task'], ['project', 'Project'], ['note', 'Note'], ['idea', 'Idea'], ['reference', 'Reference'], ['waiting', 'Waiting'], ['reflection', 'Personal reflection'], ['journal', 'Journal entry'], ['archive', 'Archived information']];
-  M.PERSONAL_AREAS = [['household', 'Household'], ['appointment', 'Appointments'], ['commitment', 'Personal commitments'], ['errand', 'Errands'], ['admin', 'Administrative']];
-  M.REF_KINDS = [['document', 'Important document'], ['info', 'Useful information'], ['record', 'Personal record'], ['instructions', 'Instructions'], ['date', 'Important date']];
+  M.PERSONAL_AREAS = [['household', 'Household'], ['cleaning', 'Cleaning'], ['maintenance', 'Maintenance'], ['appointment', 'Appointments'], ['commitment', 'Personal commitments'], ['errand', 'Errands'], ['admin', 'Administrative']];
+  M.REF_KINDS = [['document', 'Important document'], ['info', 'Useful information'], ['record', 'Personal record'], ['instructions', 'Instructions'], ['date', 'Important date'], ['supply', 'Household supply']];
   M.IDEA_KINDS = [['explore', 'Thing to explore'], ['try', 'Activity to try'], ['goal', 'Personal goal'], ['aspiration', 'Long-term aspiration']];
   /* What a capture can be marked as, and where it would be filed if the owner says so: [category, kind for M.classify, name of the destination, fields]. */
-  M.CAPTURE = [['Task', 'task', 'Task', {}], ['Idea', 'idea', 'Idea', {}], ['Research', 'note', 'Research note', { noteType: 'research' }], ['Purchase', 'task', 'Errand', { area: 'personal', category: 'errand' }], ['Personal', 'task', 'Personal commitment', { area: 'personal', category: 'commitment' }],
-    ['Entertainment', 'idea', 'Activity to try', { kind: 'try' }], ['Learning', 'idea', 'Thing to explore', { kind: 'explore' }], ['Note', 'note', 'Note', {}], ['Link', 'reference', 'Reference', {}]];
+  M.CAPTURE = [['Task', 'task', 'Task', {}], ['Idea', 'idea', 'Idea', {}], ['Research', 'note', 'Research note', { noteType: 'research' }], ['Purchase', 'reward', 'Store item', {}], ['Personal', 'task', 'Personal commitment', { area: 'personal', category: 'commitment' }],
+    ['Entertainment', 'media', 'Library item', {}], ['Learning', 'learning', 'Learning path', {}], ['Note', 'note', 'Note', {}], ['Link', 'reference', 'Reference', {}]];
   /* Daily check-in: [key, question, meaning of 1, meaning of 5]. Every answer is optional. */
   M.PULSE = [['wellbeing', 'General wellbeing', 'Poor', 'Very good'], ['energy', 'Energy', 'Very low', 'Very high'], ['focus', 'Concentration', 'Scattered', 'Sharp'], ['stress', 'Stress', 'Calm', 'Very stressed'], ['motivation', 'Motivation', 'None', 'Strong'], ['sleep', 'Sleep quality', 'Poor', 'Very good']];
   M.label = (list, v) => (list.find((x) => x[0] === v) || [, v || ''])[1];
   const keys = (l) => l.map((x) => x[0]);
 
   /* ---------- validation: one record at a time ---------- */
-  const TYPES = ['settings', 'inbox', 'task', 'project', 'note', 'folder', 'cltpl', 'clrun', 'journal', 'event', 'day', 'idea', 'ref', 'xp', 'ach', 'quest', 'session', 'preset', 'timer', 'week', 'objective'];
+  const TYPES = ['settings', 'inbox', 'task', 'project', 'note', 'folder', 'cltpl', 'clrun', 'journal', 'event', 'day', 'idea', 'ref', 'xp', 'ach', 'quest', 'session', 'preset', 'timer', 'week', 'objective', 'money', 'goal', 'media', 'activity', 'reward'];
+  M.check = {}; // further rules for a type, added by life.js
   /* Records that support the app but are not things you search for or open on their own. */
-  M.SYSTEM_TYPES = new Set(['settings', 'folder', 'xp', 'ach', 'timer', 'preset', 'session']);
+  M.SYSTEM_TYPES = new Set(['settings', 'folder', 'xp', 'ach', 'timer', 'preset', 'session', 'activity']);
   const isoOk = (v) => typeof v === 'string' && !isNaN(new Date(v));
   M.validate = (r) => {
     if (!TYPES.includes(r.type)) return `Unknown record type "${r.type}".`;
@@ -101,7 +102,7 @@
       if (!n('moveMin', 1440)) return 'Minutes of movement must be between 0 and 1440.';
     }
     if (r.type === 'week' && !U.isDate(r.week)) return 'A weekly review needs its week.';
-    return null;
+    return M.check[r.type] ? M.check[r.type](r) : null;
   };
 
   /* ---------- generic ---------- */
@@ -127,7 +128,7 @@
     if (r.type === 'clrun') return r.title || 'Checklist';
     return String(r.title || '').trim() || (r.type === 'note' ? 'Untitled note' : U.clip(U.htmlToText(r.body), 60) || 'Untitled');
   };
-  M.typeLabel = { objective: 'Objective', event: 'Appointment', quest: 'Quest', week: 'Weekly review', session: 'Focus session', inbox: 'Brain Dump', task: 'Task', project: 'Project', note: 'Note', folder: 'Folder', cltpl: 'Checklist template', clrun: 'Checklist run', journal: 'Journal', event: 'Appointment', idea: 'Idea', ref: 'Reference', day: 'Daily plan' };
+  M.typeLabel = { objective: 'Objective', event: 'Appointment', quest: 'Quest', week: 'Weekly review', session: 'Focus session', inbox: 'Brain Dump', task: 'Task', project: 'Project', note: 'Note', folder: 'Folder', cltpl: 'Checklist template', clrun: 'Checklist run', journal: 'Journal', event: 'Appointment', idea: 'Idea', ref: 'Reference', day: 'Daily plan', money: 'Money', goal: 'Savings goal', media: 'Library item', activity: 'Activity', reward: 'Reward' };
 
   /* ---------- settings ---------- */
   M.settings = () => S.get('settings') || { id: 'settings', type: 'settings', name: '', recentSearches: [], journalHash: '', sidebar: true };
@@ -179,6 +180,9 @@
     else if (kind === 'project') out = M.newProject({ ...shared, body: txt, priority: src.priority || 'none' }, { save: false });
     else if (kind === 'note') out = base('note', { ...shared, html: textToHtml(txt), noteType: 'general', folderId: '', projectIds: [], favorite: false });
     else if (kind === 'idea') out = base('idea', { ...shared, body: txt, kind: 'explore', status: 'open' });
+    else if (kind === 'media') out = base('media', { ...shared, body: txt, category: 'Other', status: 'planned', genres: '', rating: null, notes: '', fields: {}, projectIds: [], collections: [], favorite: false, startedAt: '', doneAt: '' });
+    else if (kind === 'reward') out = base('reward', { ...shared, body: txt, kind: 'purchase', category: 'Other', cents: null, points: null, url: (shared.links[0] || {}).url || '', links: shared.links.slice(1), priority: ['low', 'high'].includes(src.priority) ? src.priority : 'medium', notes: '', state: 'wanted', round: 1, unlock: 'points', special: null });
+    else if (kind === 'learning') out = M.newProject({ ...shared, body: txt, category: '', focusCat: 'Personal', learning: { category: 'Other interests', current: null, target: null, pct: null, assessments: [] } }, { save: false });
     else if (kind === 'reference') out = base('ref', { ...shared, body: txt, kind: 'info', date: '' });
     else if (kind === 'reflection' || kind === 'journal') out = base('journal', { title: src.title || '', html: textToHtml(txt), date: U.today(), mood: '', tags: shared.tags, attachments: shared.attachments, kind: kind === 'reflection' ? 'reflection' : 'entry', fromInbox: src.id });
     else if (kind === 'archive') { const c = M.clone(src); c.archived = true; c.archivedAs = 'information'; S.put(c); return c; }
@@ -216,6 +220,7 @@
         t.completions = [...(t.completions || []), { at: U.nowIso(), due: t.dueDate || '' }];
         const shift = U.diffDays(from, nxt); if (t.dueDate) t.dueDate = nxt; if (t.startDate) t.startDate = U.addDays(t.startDate, shift);
         if (!t.dueDate && !t.startDate) t.startDate = nxt;
+        if (t.remindDate) { t.remindDate = U.addDays(t.remindDate, shift); t.remindDone = false; }
         M.log(t, `Completed; next on ${U.fmtDate(t.dueDate || t.startDate, { rel: false })}`);
         S.put(t); return { recurring: true, next: t.dueDate || t.startDate, task: t };
       }
@@ -386,12 +391,12 @@
   M.reminders = (now = new Date()) => {
     const td = U.dstr(now), out = [];
     for (const t of M.tasks()) {
-      if (!M.isOpen(t) || !t.remindDate || t.remindDone) continue;
+      if (!M.isOpen(t) || !t.remindDate || t.remindDone || !M.noticeOn('task')) continue;
       const at = new Date(U.parseD(t.remindDate)); const [h, m] = (t.remindTime || '09:00').split(':').map(Number); at.setHours(h, m, 0, 0);
       if (t.remindDate <= td) out.push({ key: 't:' + t.id + ':' + t.remindDate + t.remindTime, kind: 'task', rec: t, at, due: at <= now });
     }
     const cal = HQ.views && HQ.views.calendar;
-    if (cal) for (const e of S.live('event')) {
+    if (cal && M.noticeOn('event')) for (const e of S.live('event')) {
       if (e.remindMin === '' || e.remindMin == null || e.allDay || !e.start) continue;
       for (const d of [td, U.addDays(td, 1)]) {
         if (!cal.occursOn(e, d) || (e.remDismissed || []).includes(d)) continue;
@@ -400,10 +405,12 @@
         if ((U.dstr(at) === td || at <= now) && start > new Date(now - 3 * 3600e3)) out.push({ key: 'e:' + e.id + ':' + d, kind: 'event', rec: e, date: d, at, start, due: at <= now });
       }
     }
+    out.push(...M.lifeReminders(now, td));
     return out.sort((a, b) => (b.due - a.due) || (a.at - b.at));
   };
   M.dismissReminder = (r) => {
     if (r.kind === 'task') { const t = M.clone(S.get(r.rec.id)); t.remindDone = true; S.put(t); }
+    else if (r.kind !== 'event') M.seeReminder(r.key);
     else { const e = M.clone(S.get(r.rec.id)); e.remDismissed = [...(e.remDismissed || []), r.date].slice(-60); S.put(e); }
   };
   M.snoozeReminder = (r, min = 60) => {
@@ -426,10 +433,10 @@
 
   /* ---------- search ---------- */
   M.recordText = (r) => {
-    const parts = [r.title, r.body, r.notes, r.objectives, r.instructions, r.category, r.kind, r.location, r.waitingOn, (r.tags || []).join(' ')];
+    const parts = [r.title, r.body, r.notes, r.objectives, r.instructions, r.category, r.kind, r.location, r.waitingOn, r.genres, r.fields && Object.values(r.fields).join(' '), r.special && Object.values(r.special).join(' '), r.learning && r.learning.category, (r.tags || []).join(' ')];
     if (r.html) parts.push(U.htmlToText(r.html));
     if (r.items) parts.push(r.items.map((i) => i.text + ' ' + (i.note || '')).join(' '));
-    if (r.milestones) parts.push(r.milestones.map((m) => m.title).join(' '));
+    if (r.milestones) parts.push(r.milestones.map((m) => [m.title, m.body, m.notes].filter(Boolean).join(' ')).join(' '));
     if (r.attachments) parts.push(r.attachments.map((a) => a.name).join(' '));
     if (r.links) parts.push(r.links.map((l) => (l.title || '') + ' ' + (l.url || '')).join(' '));
     if (r.answers) parts.push(Object.values(r.answers).join(' '));
@@ -443,14 +450,16 @@
     switch (r.type) {
       case 'inbox': return (r.processed ? 'Brain Dump · processed' : r.archived ? 'Archive' : 'Brain Dump');
       case 'task': return 'Tasks' + (r.projectId ? ' › ' + p(r.projectId) : '') + (r.parentId ? ' › ' + p(r.parentId) : '') + arch;
-      case 'project': return 'Projects' + (r.parentId ? ' › ' + p(r.parentId) : '') + arch;
+      case 'project': return (r.learning ? 'Projects › Learning' : 'Projects') + (r.parentId ? ' › ' + p(r.parentId) : '') + arch;
       case 'note': return 'Notes' + (r.folderId ? ' › ' + M.folderPath(r.folderId).join(' › ') : '') + arch;
       case 'cltpl': return 'Checklists › Templates' + arch;
       case 'clrun': return 'Checklists › Runs' + arch;
       case 'journal': return 'Journal';
       case 'event': return 'Calendar';
       case 'idea': return 'Personal › Ideas & plans' + arch;
-      case 'ref': return 'Personal › References' + arch;
+      case 'ref': return (r.kind === 'supply' ? 'Personal › Household › Supplies' : 'Personal › References') + arch;
+      case 'money': return r.plan ? 'Finance › Planned' : 'Finance'; case 'goal': return 'Finance › Goals';
+      case 'media': return `Library › ${r.category}` + arch; case 'reward': return 'Quest board › Store' + arch;
       case 'day': return 'Focus › Daily plan';
       case 'quest': return 'Quest board › ' + ({ daily: 'Daily', weekly: 'Weekly', personal: 'Personal' }[r.questType] || '') + ' quest';
       case 'week': return 'Weekly review';

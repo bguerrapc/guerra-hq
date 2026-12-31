@@ -13,7 +13,7 @@
 
   /* ---------- conflict policy ---------- */
   /* Bookkeeping the app writes by itself is settled without asking. What the owner writes is never settled silently. */
-  const AUTO = new Set(['settings', 'timer', 'xp', 'ach', 'session', 'preset', 'quest']);
+  const AUTO = new Set(['settings', 'timer', 'xp', 'ach', 'session', 'preset', 'quest', 'activity']);
   const QUIET = new Set(['updatedAt', 'createdAt', 'order', 'history']);
   Y.diff = (a, b) => { if (!a || !b) return ['*']; return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !QUIET.has(k) && JSON.stringify(a[k] ?? '') !== JSON.stringify(b[k] ?? '')); };
 

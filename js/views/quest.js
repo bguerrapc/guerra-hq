@@ -4,8 +4,8 @@
   const U = HQ.util, S = HQ.store, M = HQ.model, UI = HQ.ui, A = HQ.acts, Q = HQ.quest, T = HQ.timer;
   const V = (HQ.views.quest = { title: 'Quest board' });
   const st = { tab: 'board', ledger: '' };
-  const TABS = [['board', 'Board'], ['quests', 'Quests'], ['achievements', 'Achievements'], ['rewards', 'Rewards'], ['history', 'XP history'], ['settings', 'Settings']];
-  const ACT_LABEL = { task: 'Task', milestone: 'Milestone', project: 'Project', note: 'Note', checklist: 'Checklist', reflection: 'Reflection', weekly: 'Weekly review', focus: 'Focus', quest: 'Quest', achievement: 'Achievement' };
+  const TABS = [['board', 'Board'], ['quests', 'Quests'], ['achievements', 'Achievements'], ['store', 'Store'], ['rewards', 'Rewards'], ['history', 'XP history'], ['settings', 'Settings']];
+  const ACT_LABEL = { task: 'Task', milestone: 'Milestone', project: 'Project', note: 'Note', checklist: 'Checklist', reflection: 'Reflection', weekly: 'Weekly review', focus: 'Focus', quest: 'Quest', achievement: 'Achievement', reward: 'Store' };
   const GLYPH = { start: '✦', consistency: '◷', knowledge: '❖', focus: '◎', projects: '▲', growth: '❀', rest: '☾' };
   const mins = (m) => U.fmtMin(Math.round(m)) || '0m';
 
@@ -13,13 +13,15 @@
     if (TABS.some((t) => t[0] === arg)) st.tab = arg;
     else if (!arg) st.tab = 'board';
     else if (arg && S.get(arg) && S.get(arg).type === 'quest') { st.tab = 'quests'; setTimeout(() => editQuest(S.get(arg)), 0); }
+    else if (arg && S.get(arg) && S.get(arg).type === 'reward') { st.tab = 'store'; if (V.shown !== arg) { V.shown = arg; setTimeout(() => HQ.shop.open(arg), 0); } }
+    if (!S.get(arg)) V.shown = '';
     const c = Q.cfg();
     if (!c.enabled && st.tab !== 'settings') return `<header class="ph"><div><h1>Quest board</h1><p>Gamification is turned off. Tasks, the focus timer and Progress work exactly the same.</p></div></header>
       <section class="card"><p>Your XP and achievements are still counted quietly, so nothing is lost if you turn it back on.</p><button class="btn primary" data-act="q-enable">Turn Guerra Quest on</button> <button class="btn" data-act="q-tab" data-t="settings">Settings</button></section>`;
     return `<header class="ph"><div><h1>Quest board</h1><p>Progress, made visible. Not a competition — every step counts, and nothing is ever taken away.</p></div>
       <div class="ph-actions"><button class="btn primary" data-act="q-new">${U.icon('plus')} New quest</button></div></header>
       <div class="toolbar"><div class="seg" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${st.tab === k ? 'on' : ''}" aria-selected="${st.tab === k}" data-act="q-tab" data-t="${k}">${l}</button>`).join('')}</div></div>
-      ${{ board, quests: questsTab, achievements: achTab, rewards: rewardsTab, history: historyTab, settings: settingsTab }[st.tab]()}`;
+      ${{ board, quests: questsTab, achievements: achTab, store: HQ.shop.tab, rewards: rewardsTab, history: historyTab, settings: settingsTab }[st.tab]()}`;
   };
 
   /* ---------- pieces ---------- */
@@ -161,7 +163,7 @@
   /* ---------- rewards ---------- */
   function rewardsTab() {
     const c = Q.cfg(), lv = Q.level(Q.total()).n;
-    return `<p class="muted">Rewards are cosmetic. Every feature of Headquarters is always yours, at every level.</p>
+    return `<p class="muted">These rewards are cosmetic, come with levels and cost nothing. Things and experiences you want are in the <a href="#quest-store">Store</a>. Every feature of Headquarters is always yours, at every level.</p>
       <section class="card section"><div class="card-h"><h2>Themes</h2></div><div class="themes">${Q.THEMES.map(([k, l, need]) => `<button class="theme-sw th-${k} ${c.theme === k ? 'on' : ''}" ${need > lv ? 'disabled' : ''} data-act="q-theme" data-k="${k}" aria-pressed="${c.theme === k}"><i></i><span>${U.esc(l)}</span><span class="muted small">${need > lv ? `Level ${need}` : c.theme === k ? 'In use' : 'Use'}</span></button>`).join('')}</div></section>
       <section class="card section"><div class="card-h"><h2>Titles</h2></div><div class="chips"><button class="chip ${!c.title ? 'on' : ''}" data-act="q-title" data-k="">Level name</button>${Q.titles().map(([t, from]) => `<button class="chip ${c.title === t ? 'on' : ''}" data-act="q-title" data-k="${U.esc(t)}" title="${U.esc(from)}">${U.esc(t)}</button>`).join('')}</div>
       <p class="small muted" style="margin:10px 0 0">New titles come with levels and some achievements.</p></section>`;
@@ -184,9 +186,10 @@
     return `<div class="grid2"><section class="card"><div class="card-h"><h2>Guerra Quest</h2></div><div class="stack-form">
       ${sw('enabled', 'Gamification on', 'Off hides XP, levels and quests everywhere. Tasks, the timer and Progress keep working.', c.enabled)}
       <fieldset class="intensity"><legend>Intensity</legend>${Q.INTENSITY.map(([k, l, d]) => `<label class="radio-card ${c.intensity === k ? 'on' : ''}"><input type="radio" name="qint" value="${k}" data-change="q-intensity" ${c.intensity === k ? 'checked' : ''}><span><b>${l}</b><span class="small muted">${d}</span></span></label>`).join('')}</fieldset>
+      ${sw('personalXp', 'Household and personal tasks earn XP', 'Turn off to keep home life out of the points. Points already earned stay.', c.personalXp)}
       ${sw('rhythm', 'Show weekly rhythm', 'A gentle, optional view of consistency. Never a streak that can be lost.', c.rhythm)}
       <div class="fld"><label for="qRd">Days that make a week count</label><input id="qRd" type="number" min="1" max="7" value="${c.rhythmDays}" data-change="q-num" data-k="rhythmDays"></div>
-      <fieldset><legend>Show on Home</legend><p class="small muted" style="margin:0 0 6px">Quest stays off your main dashboard unless you choose.</p>${[['level', 'Level and XP'], ['quests', 'Today’s quests'], ['focus', 'Focus today']].map(([k, l]) => `<label class="check-line"><input type="checkbox" data-change="q-home" data-k="${k}" ${c.homeWidgets.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>
+      <fieldset><legend>Show on Home</legend><p class="small muted" style="margin:0 0 6px">Quest stays off your main dashboard unless you choose.</p>${[['level', 'Level and XP'], ['quests', 'Today’s quests'], ['store', 'Points and rewards within reach'], ['focus', 'Focus today']].map(([k, l]) => `<label class="check-line"><input type="checkbox" data-change="q-home" data-k="${k}" ${c.homeWidgets.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>
       </div></section>
       <section class="card"><div class="card-h"><h2>XP values</h2></div><p class="small muted">Changes apply to future rewards. Earned XP never changes.</p>
       <div class="xp-grid">${Q.XP_ACTIVITIES.map(([k, l]) => `<label>${U.esc(l)}<input type="number" min="0" max="500" value="${c.xp[k]}" data-change="q-xp" data-k="${k}"></label>`).join('')}</div>
@@ -206,6 +209,7 @@
     const parts = [];
     if (c.homeWidgets.includes('level')) { const lv = Q.level(Q.total()); parts.push(`<div class="hq-lv"><b>${U.esc(c.title || lv.name)}</b><span class="muted small">Level ${lv.n} · ${Q.total().toLocaleString()} XP</span><span class="prog"><i style="width:${lv.pct}%"></i></span></div>`); }
     if (c.homeWidgets.includes('quests')) { const g = groups(); const xs = [...g.daily, ...g.weekly].slice(0, 4); parts.push(xs.length ? `<ul class="mini">${xs.map((q) => { const p = Q.questProgress(q); return `<li><a class="t" href="#open-${q.id}">${U.esc(q.title)}</a><span class="prog" style="width:70px"><i style="width:${p.pct}%"></i></span></li>`; }).join('')}</ul>` : '<p class="small muted">No quests for today.</p>'); }
+    if (c.homeWidgets.includes('store')) { const xs = M.rewards().filter((r) => M.rewardState(r) === 'available').slice(0, 3); parts.push(`<p class="small">${U.icon('gift')} <a href="#quest-store">${M.points().toLocaleString()} points to spend</a>${xs.length ? '. Within reach: ' + xs.map((r) => `<a href="#open-${r.id}">${U.esc(r.title)}</a>`).join(', ') : ''}</p>`); }
     if (c.homeWidgets.includes('focus')) { const td = U.today(); const xs = Q.focusSessions().filter((s) => Q.dOf(s.start) === td); parts.push(`<p class="small">${U.icon('focus')} ${mins(xs.reduce((n, s) => n + Q.creditSec(s), 0) / 60)} focused today · ${xs.filter((s) => s.status === 'completed').length} rounds · <a href="#timer">timer</a></p>`); }
     return `<section class="card section hq-quest"><div class="card-h"><h2>${U.icon('star')} Quest</h2><a class="small" href="#quest">Board</a></div>${parts.join('')}</section>`;
   };
@@ -219,7 +223,7 @@
     el.querySelector('[data-x]').onclick = close; el.addEventListener('click', (e) => { if (e.target === el) close(); }); setTimeout(close, 5000);
   };
   Q.listeners.add((ev) => {
-    const c = Q.cfg(); if (!c.enabled) return;
+    const c = Q.cfg(); if (!c.enabled || M.quietNow()) return;
     const sum = (xs) => xs.reduce((n, t) => n + t.xp, 0);
     if (ev.first) { const n = sum(ev.gained); if (n && c.intensity !== 'minimal') UI.toast(`Guerra Quest counted your past work: ${n.toLocaleString()} XP · level ${Q.level(ev.after).n}, ${Q.level(ev.after).name}.`, { ms: 8000, action: { label: 'Quest board', fn: () => HQ.app.go('quest') } }); return; }
     if (c.intensity === 'minimal') return;
