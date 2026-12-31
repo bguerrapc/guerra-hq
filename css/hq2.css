@@ -85,3 +85,7 @@ button.tile{text-align:left;cursor:pointer;font:inherit;align-content:start}butt
 /* Timeline and year in review */
 .tm-d{min-width:20px;text-align:right}.tm-x{flex-basis:100%;padding-left:52px}.yr-ed{max-height:56vh;overflow:auto}
 @media (max-width:600px){.li-page{grid-template-columns:minmax(0,1fr)}.li-side .cover{max-width:130px}.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.cv-ask{grid-template-columns:minmax(0,1fr)}.cv-ask .cover{max-width:150px}.mini .linkish.t{white-space:normal}}
+.tile{align-content:start}.tile b{overflow-wrap:anywhere}.fi-tiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.yr{display:grid;gap:14px}.yr>*{margin:0}
+/* tabs keep their words whole on a phone and continue on a second line */
+@media (max-width:600px){.toolbar .seg{flex-wrap:wrap;overflow-x:visible}.toolbar .seg button,.toolbar .seg a{flex:none}}

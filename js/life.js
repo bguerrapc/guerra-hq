@@ -47,8 +47,9 @@
   M.shopping = () => M.supplies().filter((r) => r.stock !== 'ok' || (r.date && r.date <= U.today()));
 
   /* ---------- papers with a date ---------- */
+  /* A date already past when the paper was written down is its date of issue, not an expiry. */
   M.DOC_AHEAD = 30;
-  M.expiring = (within = null) => { const td = U.today(); return S.live('ref').filter((r) => !r.archived && ['document', 'record'].includes(r.kind) && U.isDate(r.date)).map((r) => ({ r, days: U.diffDays(td, r.date) })).filter((x) => x.days <= (within ?? (x.r.remindDays === '' || x.r.remindDays == null ? M.DOC_AHEAD : Number(x.r.remindDays)))).sort((a, b) => a.days - b.days); };
+  M.expiring = (within = null) => { const td = U.today(); return S.live('ref').filter((r) => !r.archived && ['document', 'record'].includes(r.kind) && U.isDate(r.date) && !(r.createdAt && r.date < Q.dOf(r.createdAt))).map((r) => ({ r, days: U.diffDays(td, r.date) })).filter((x) => x.days <= (within ?? (x.r.remindDays === '' || x.r.remindDays == null ? M.DOC_AHEAD : Number(x.r.remindDays)))).sort((a, b) => a.days - b.days); };
 
   /* ---------- finance: whole cents, and nothing is entered unless the owner enters it ---------- */
   M.INCOME = ['Employment', 'Independent teaching', 'Business', 'Other professional activities', 'Other income'];
