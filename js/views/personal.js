@@ -73,6 +73,7 @@
         <div class="fld"><label for="peB">${isRef ? 'Details' : 'Description'}</label><textarea id="peB" rows="8" data-change="pe-field" data-id="${r.id}" data-k="body">${U.esc(r.body || '')}</textarea></div>
         <div class="fld"><label for="peG">Tags <span class="hint">comma separated</span></label><input id="peG" value="${U.esc((r.tags || []).join(', '))}" data-change="pe-field" data-id="${r.id}" data-k="tags"></div>
         <div class="dr-sec"><h3>Links</h3>${UI.links(r)}</div><div class="dr-sec"><h3>Attachments</h3>${UI.attachments(r)}${isRef && r.kind === 'document' ? '<p class="muted small">Files are kept in your own Google Drive as they are. For something sensitive, attach it with a passphrase: only the passphrase opens it, and it cannot be recovered.</p>' : ''}</div>
+        ${isRef ? HQ.views.notes.about(r) : ''}
         ${!isRef ? `<button class="btn" data-act="pe-to-project" data-id="${r.id}">${U.icon('projects')} Turn into a project</button>` : ''}
         <div><button class="btn sm" data-act="pe-archive" data-id="${r.id}">${U.icon('archive')} Archive</button></div>
         <p class="muted small">Created ${U.esc(U.fmtStamp(r.createdAt))}</p></div>`;

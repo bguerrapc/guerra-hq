@@ -8,13 +8,13 @@
   const $ = UI.$;
 
   const NAV = [
-    ['home', 'Home', 'home'], ['inbox', 'Brain Dump', 'inbox'], ['focus', 'Today & focus', 'focus'], ['objectives', 'Objectives', 'target'], ['tasks', 'Tasks', 'tasks'], ['matrix', 'Priority board', 'matrix'], ['projects', 'Projects', 'projects'],
+    ['home', 'Home', 'home'], ['inbox', 'Brain Dump', 'inbox'], ['focus', 'Today & focus', 'focus'], ['objectives', 'Objectives', 'target'], ['tasks', 'Tasks', 'tasks'], ['habits', 'Habits', 'habit'], ['matrix', 'Priority board', 'matrix'], ['projects', 'Projects', 'projects'],
     ['notes', 'Notes', 'notes'], ['checklists', 'Checklists', 'checklists'], ['calendar', 'Calendar', 'calendar'], ['personal', 'Personal', 'personal'], ['finance', 'Finance', 'wallet'], ['library', 'Library', 'library'],
     ['journal', 'Journal', 'journal', 'private'], ['assistant', 'GUERRA BRAIN', 'idea', '', 'ai'],
-    ['-', 'Guerra Quest'], ['quest', 'Quest board', 'trophy', '', 'quest'], ['timer', 'Focus timer', 'timer'], ['progress', 'Progress', 'chart'],
+    ['-', 'Guerra Quest'], ['quest', 'Quest board', 'trophy', '', 'quest'], ['timer', 'Focus timer', 'timer'], ['progress', 'Progress', 'chart'], ['automations', 'Automations', 'auto'],
     ['-', ''], ['archive', 'Archive & trash', 'archive'], ['sync', 'Google Drive & sync', 'cloud'], ['settings', 'Settings & data', 'settings'],
   ];
-  const TYPE_VIEW = { objective: 'objectives', task: 'tasks', inbox: 'inbox', note: 'notes', project: 'projects', cltpl: 'checklists', clrun: 'checklists', journal: 'journal', event: 'calendar', idea: 'personal', ref: 'personal', day: 'focus', folder: 'notes', quest: 'quest', session: 'timer', week: 'review', xp: 'quest', ach: 'quest', preset: 'timer', money: 'finance', goal: 'finance', media: 'library', activity: 'library', reward: 'quest' };
+  const TYPE_VIEW = { objective: 'objectives', task: 'tasks', inbox: 'inbox', note: 'notes', project: 'projects', cltpl: 'checklists', clrun: 'checklists', journal: 'journal', event: 'calendar', idea: 'personal', ref: 'personal', day: 'focus', folder: 'notes', quest: 'quest', session: 'timer', week: 'review', xp: 'quest', ach: 'quest', preset: 'timer', money: 'finance', goal: 'finance', media: 'library', activity: 'library', reward: 'quest', timelog: 'progress', rule: 'automations', run: 'automations', habit: 'habits', habitlog: 'habits' };
   App.hrefFor = (r) => '#open-' + r.id;
 
   function renderNav() {
@@ -62,8 +62,11 @@
   let deferred = false;
   /* Defer a re-render only while the person is mid-edit in a field that saves on change (its typed text is not stored yet). */
   const editing = () => { const a = document.activeElement; return a && (a.closest('#main') || a.closest('#drawer')) && (a.isContentEditable || (a.dataset && a.dataset.change && a.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea'))); };
+  /* A page drawn again between pressing and releasing would swallow the click, so it waits for the release. */
+  let pressed = 0; document.addEventListener('pointerdown', () => { pressed = Date.now(); setTimeout(() => { if (deferred && !editing()) App.render(); }, 1600); }, true);
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => setTimeout(() => { pressed = 0; if (deferred && !editing()) App.render(); }, 0), true);
   App.render = (force = false) => {
-    if (!force && editing()) { deferred = true; return; }
+    if (!force && (editing() || Date.now() - pressed < 1500)) { deferred = true; return; }
     deferred = false;
     const v = V[App.view]; const main = $('#main');
     if (!force && v.soft && v.soft(App.arg) !== false) { if (UI.drawer.isOpen() && App.drawerRefresh) App.drawerRefresh(); renderNav(); renderSync(); return; }
@@ -113,7 +116,7 @@
     if (e.key === 'Escape') { if (document.querySelector('.modal-back')) return; if (UI.drawer.isOpen()) { UI.drawer.close(); App.render(); } else if (document.body.classList.contains('nav-open')) document.body.classList.remove('nav-open'); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#gq').focus(); $('#gq').select(); return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal-back')) return;
-    if (gPending) { gPending = false; const to = { h: 'home', i: 'inbox', f: 'focus', t: 'tasks', p: 'projects', n: 'notes', c: 'checklists', l: 'calendar', e: 'personal', j: 'journal', a: 'archive', s: 'settings', q: 'quest', o: 'timer', b: 'matrix', v: 'objectives', d: 'sync', x: 'assistant', r: 'progress', w: 'review', m: 'finance', y: 'library' }[e.key.toLowerCase()]; if (to && V[to]) { e.preventDefault(); App.go(to); } return; }
+    if (gPending) { gPending = false; const to = { h: 'home', i: 'inbox', f: 'focus', t: 'tasks', p: 'projects', n: 'notes', c: 'checklists', l: 'calendar', e: 'personal', j: 'journal', a: 'archive', s: 'settings', q: 'quest', o: 'timer', b: 'matrix', v: 'objectives', d: 'sync', x: 'assistant', r: 'progress', w: 'review', m: 'finance', y: 'library', k: 'habits', u: 'automations' }[e.key.toLowerCase()]; if (to && V[to]) { e.preventDefault(); App.go(to); } return; }
     if (e.key === 'g' || e.key === 'G') { gPending = true; setTimeout(() => (gPending = false), 1200); return; }
     if (e.key === '/') { e.preventDefault(); $('#gq').focus(); }
     else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); App.capture(); }
@@ -144,6 +147,7 @@
     HQ.views.quest.applyBody(); HQ.quest.applyTheme();
     HQ.timer.start0();
     HQ.quest.start();
+    HQ.auto.start();
     /* the small timer chip in the top bar keeps the running round visible on every page */
     const chip = $('#tchip'); let baseTitle = '';
     HQ.timer.tickers.add((s) => {
@@ -151,7 +155,7 @@
       chip.hidden = !on || App.view === 'timer';
       const t = (V[App.view] && V[App.view].title ? V[App.view].title + ' · ' : '') + 'Guerra Headquarters';
       if (!on) { if (baseTitle !== t) { baseTitle = t; document.title = t; } return; }
-      const run = T.RUNNING.includes(s.phase); const read = run ? T.fmt(T.remaining(s)) : '';
+      const run = T.RUNNING.includes(s.phase); const read = run ? T.fmt(s.open && s.phase === 'focus' ? T.elapsed(s) : T.remaining(s)) : '';
       const label = `${T.PHASE_LABEL[s.phase]}${run && !s.runAt ? ' · paused' : ''}`;
       const txt = `${label}${read ? ' ' + read : ''}`;
       if (chip.dataset.t !== txt) { chip.dataset.t = txt; chip.innerHTML = `${U.icon('timer')}<span>${U.esc(label)}</span>${read ? `<b>${read}</b>` : ''}`; chip.className = 'tchip ' + (s.phase === 'focus' ? 'foc' : ['short', 'long'].includes(s.phase) ? 'brk' : ''); }

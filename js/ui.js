@@ -176,7 +176,7 @@
     open(html, { label = 'Details', onClose } = {}) {
       const d = $('#drawer'); d.innerHTML = html; d.setAttribute('aria-label', label);
       d.hidden = false; document.body.classList.add('drawer-open'); this.onClose = onClose;
-      requestAnimationFrame(() => d.classList.add('in'));
+      requestAnimationFrame(() => { if (!d.hidden) d.classList.add('in'); });
     },
     close() {
       const d = $('#drawer'); if (d.hidden) return;

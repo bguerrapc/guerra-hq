@@ -13,8 +13,14 @@
 
   /* ---------- conflict policy ---------- */
   /* Bookkeeping the app writes by itself is settled without asking. What the owner writes is never settled silently. */
-  const AUTO = new Set(['settings', 'timer', 'xp', 'ach', 'session', 'preset', 'quest', 'activity']);
-  const QUIET = new Set(['updatedAt', 'createdAt', 'order', 'history']);
+  const AUTO = new Set(['settings', 'timer', 'xp', 'ach', 'session', 'preset', 'quest', 'activity', 'run']);
+  /* Records that can be joined without choosing a side: habit ticks carry their own time. */
+  const JOIN = {
+    habitlog: (mine, theirs) => HQ.habits.merge(mine, theirs),
+    /* Two devices may both have written the weekly report by themselves. When only that differs, the newer one stays. */
+    week: (mine, theirs) => (Y.diff(mine, theirs).every((k) => k === 'report') ? { ...theirs, report: mine.report && (!theirs.report || mine.report.at > theirs.report.at) ? mine.report : theirs.report } : null),
+  };
+  const QUIET = new Set(['updatedAt', 'createdAt', 'order', 'history', 'auto', 'autoMade', 'moves']);
   Y.diff = (a, b) => { if (!a || !b) return ['*']; return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !QUIET.has(k) && JSON.stringify(a[k] ?? '') !== JSON.stringify(b[k] ?? '')); };
 
   /* ---------- one round ---------- */
@@ -91,6 +97,7 @@
             const mine = await wait(s.records.get(r.id)); const type = (mine || r.record || {}).type;
             const again = (rec) => { if (rec) { s.records.put(rec); applied.push({ id: r.id, rec, version: r.version }); } else acked.push([r.id, r.version]); seen(s, r.id, r.version); s.outbox.put({ ...e, inflight: null, dirty: true, base: r.version }); };
             if (mine && r.record && !Y.diff(mine, r.record).length) take(r.record);
+            else if (JOIN[type] && mine && r.record && JOIN[type](mine, r.record)) again(JOIN[type](mine, r.record));
             else if (AUTO.has(type) && mine && r.record) {
               if (type === 'xp' || type === 'ach') take(r.record);
               else if (e.base === 0) type === 'settings' ? again({ ...mine, ...r.record }) : take(r.record); // a new device learns, it does not teach

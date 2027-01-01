@@ -6,9 +6,9 @@
   HQ.views.home = {
     title: 'Home',
     /* [key, name, where it sits: top, main or side]; the owner may hide each one and change the order within its place */
-    SECTIONS: [['intention', 'Today’s intention', 'top'], ['capture', 'Quick capture', 'top'], ['today', 'Today', 'main'], ['upcoming', 'Coming up: appointments, deadlines, documents', 'main'], ['objectives', 'Objectives', 'main'], ['projects', 'Projects in motion', 'main'], ['interests', 'Interests: watching, reading, learning', 'main'], ['pulse', 'Pulse', 'side'], ['quick', 'Quick access', 'side'], ['glance', 'At a glance', 'side'], ['finance', 'Finance: this month', 'side'], ['wins', 'Achievements and rewards', 'side'], ['done', 'Recently completed', 'side'], ['reflect', 'Reflect on today', 'side']],
+    SECTIONS: [['intention', 'Today’s intention', 'top'], ['capture', 'Quick capture', 'top'], ['focusnow', 'Focus session, while one is open', 'top'], ['plan', 'Priorities and capacity', 'main'], ['today', 'Today', 'main'], ['upcoming', 'Coming up: appointments, deadlines, documents', 'main'], ['objectives', 'Objectives', 'main'], ['projects', 'Projects in motion', 'main'], ['interests', 'Interests: watching, reading, learning', 'main'], ['pulse', 'Pulse', 'side'], ['quick', 'Quick access', 'side'], ['glance', 'At a glance', 'side'], ['finance', 'Finance: this month', 'side'], ['wins', 'Achievements and rewards', 'side'], ['done', 'Recently completed', 'side'], ['reflect', 'Reflect on today', 'side'], ['habits', 'Habits today', 'side'], ['week', 'This week’s workload', 'side'], ['balance', 'Life balance: this week', 'side'], ['milestones', 'Upcoming milestones', 'side']],
     PLACES: [['top', 'Top'], ['main', 'Main column'], ['side', 'Side column']],
-    OFF: ['finance'], // money stays off the first screen until the owner asks for it
+    OFF: ['finance', 'habits', 'week', 'balance', 'milestones'], // money stays off the first screen until the owner asks for it
     shows(k) { const st = M.settings(); return this.OFF.includes(k) ? (st.homeShow || []).includes(k) : !(st.homeHide || []).includes(k); },
     ordered(place) { const o = M.settings().homeOrder || []; const at = (k) => { const i = o.indexOf(k); return i < 0 ? 1000 + this.SECTIONS.findIndex((s) => s[0] === k) : i; }; return this.SECTIONS.filter((s) => s[2] === place).sort((a, b) => at(a[0]) - at(b[0])); },
     render() {
@@ -77,6 +77,9 @@
             <textarea rows="3" data-change="home-reflect" aria-label="Daily reflection" placeholder="How is today going?">${U.esc(day.reflection || '')}</textarea>
           </details>`,
         pulse: () => HQ.pulse.homeCard(),
+        plan, focusnow, week, milestones,
+        habits: () => HQ.views.habits.homeCard(),
+        balance: () => (HQ.plan.balance().off ? '' : HQ.balance.homeCard()),
         upcoming,
         interests,
         finance,
@@ -101,6 +104,15 @@
       ${hidden ? `<p class="small muted">Some sections are hidden. <a href="#settings">Choose what Home shows</a>.</p>` : ''}`;
     },
   };
+
+  /* ---------- planning widgets, read from the same functions as their own pages ---------- */
+  function plan() {
+    const P = HQ.plan, C = HQ.command, x = P.day(U.today()), xs = P.top3().filter((i) => !i.chosen), n = P.urgent().length; if (!x.load && !xs.length && !n) return '';
+    return `<section class="card" id="home-plan"><div class="card-h"><h2>${U.icon('chart')} Your day</h2>${C.lvl(x.level)}</div>${C.meter(x)}<p class="small muted" style="margin:8px 0 0">${U.esc(C.loadText(x))}.${x.load > x.usable && x.usable ? ' <a href="#focus">See what could move</a>.' : ''}${n ? ` <a href="#focus">${U.plural(n, 'urgent task')}</a>.` : ''}</p>${xs.length ? `<h3 class="group-h">Suggested priorities</h3><ul class="mini">${xs.map((i) => `<li style="display:grid;gap:2px;grid-template-columns:1fr auto"><a href="#open-${i.t.id}">${U.esc(i.t.title)}</a><button class="btn sm" data-act="cc-choose" data-id="${i.t.id}">Today</button><span class="m wrap">${U.esc(P.because(i))}</span></li>`).join('')}</ul>` : ''}</section>`;
+  }
+  function focusnow() { const T = HQ.timer, s = T.state(); if (!T.isActive(s)) return ''; const t = s.taskId && S.get(s.taskId), run = T.RUNNING.includes(s.phase); return `<section class="card fnow"><span>${U.icon('timer')} <b>${U.esc(T.PHASE_LABEL[s.phase])}${run && !s.runAt ? ', paused' : ''}</b>${t ? ` · ${U.esc(t.title)}` : ''}</span><a class="btn sm primary" href="#timer">Open the timer</a></section>`; }
+  function week() { const P = HQ.plan, w = U.weekStart(U.today()), x = P.weekInfo(w), top = Math.max(1, ...x.days.map((d) => Math.max(d.load, d.cap.after))); return `<section class="card"><div class="card-h"><h2>${U.icon('calendar')} This week</h2><a class="btn sm ghost" href="#focus-capacity">Capacity</a></div><ul class="capd sm">${x.days.map((d, i) => `<li class="${d.d === U.today() ? 'now' : ''}"><span>${P.DAYS[i].slice(0, 3)}</span><span class="capb"><u style="width:${((100 * d.cap.after) / top).toFixed(1)}%"></u><i class="${P.LEVELS[d.level][1]}" style="width:${((100 * d.load) / top).toFixed(1)}%"></i></span><span class="m">${P.fmt(d.load)} / ${P.fmt(d.cap.after)}</span></li>`).join('')}</ul></section>`; }
+  function milestones() { const td = U.today(), xs = M.projects().filter((p) => !['completed', 'cancelled'].includes(p.status)).flatMap((p) => (p.milestones || []).filter((m) => !m.done && m.date).map((m) => ({ p, m }))).sort((a, b) => (a.m.date < b.m.date ? -1 : 1)).slice(0, 6); return `<section class="card"><div class="card-h"><h2>${U.icon('milestone')} Upcoming milestones</h2></div>${xs.length ? `<ul class="mini">${xs.map(({ p, m }) => `<li><span class="m">${U.esc(U.fmtDate(m.date))}${m.date < td ? ' (passed)' : ''}</span><a class="t" href="#open-${p.id}">${U.esc(m.title)}</a><span class="m">${U.esc(p.title)}</span></li>`).join('')}</ul>` : '<p class="muted small">No open milestone has a date.</p>'}</section>`; }
 
   /* ---------- optional widgets: each one stays away when it has nothing to say ---------- */
   function upcoming() {
@@ -131,7 +143,7 @@
   }
 
   function rem(r) {
-    if (r.text) return `<li><span class="m">${U.icon({ doc: 'notes', money: 'wallet', supply: 'personal', capture: 'inbox', pulse: 'pulse' }[r.kind] || 'bell')}</span><a class="t" href="#${r.href}">${U.esc(r.text)}</a><button class="btn sm" data-act="rem-dismiss" data-k="${U.esc(r.key)}">OK</button></li>`;
+    if (r.text) return `<li><span class="m">${U.icon({ doc: 'notes', money: 'wallet', supply: 'personal', capture: 'inbox', pulse: 'pulse', review: 'chart', auto: 'auto', habit: 'habit' }[r.kind] || 'bell')}</span><a class="t" href="#${r.href}">${U.esc(r.text)}</a><button class="btn sm" data-act="rem-dismiss" data-k="${U.esc(r.key)}">OK</button></li>`;
     const title = M.displayTitle(r.rec);
     return `<li><span class="m">${U.esc(r.kind === 'event' ? M.hm(r.start) : M.hm(r.at))}</span><a class="t" href="#open-${r.rec.id}">${U.esc(title)}</a>
       ${r.kind === 'task' ? `<button class="btn sm ghost" data-act="rem-snooze" data-k="${U.esc(r.key)}">In 1 hour</button>` : ''}<button class="btn sm" data-act="rem-dismiss" data-k="${U.esc(r.key)}">Done</button></li>`;

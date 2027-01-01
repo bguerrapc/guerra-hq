@@ -11,16 +11,20 @@
   const U = HQ.util, S = HQ.store, M = HQ.model;
   const T = (HQ.timer = {});
 
-  T.BUILTIN = [[15, 3, 10], [25, 5, 15], [30, 5, 15], [45, 10, 20], [50, 10, 20], [60, 15, 30]].map(([f, s, l]) => ({
+  T.BUILTIN = [[15, 3, 10], [25, 5, 15], [30, 5, 15], [40, 8, 20], [45, 10, 20], [50, 10, 20], [60, 15, 30], [90, 15, 30]].map(([f, s, l]) => ({
     id: `builtin-${f}`, builtin: true, title: `${f} / ${s} / ${l}${f === 25 ? ' · classic' : ''}`, focusMin: f, shortMin: s, longMin: l, longEvery: 4, autoBreak: false, autoFocus: false, prepSec: 0, transitionSec: 0,
   }));
   T.presets = () => [...T.BUILTIN, ...S.live('preset').sort((a, b) => a.title.localeCompare(b.title))];
   T.preset = (id) => T.presets().find((p) => p.id === id) || T.BUILTIN[1];
-  T.PREFS = { presetId: 'builtin-25', sound: 'chime', volume: 0.6, tick: false, visual: true, audio: true, hideStats: false, animations: true };
+  T.PREFS = { presetId: 'builtin-25', sound: 'chime', volume: 0.6, tick: false, visual: true, audio: true, hideStats: false, animations: true, ask: true, zen: false, breakAfter: 50 };
+  T.TYPES = [['deep', 'Deep work'], ['light', 'Light work'], ['study', 'Study'], ['reading', 'Reading'], ['writing', 'Writing'], ['making', 'Building or programming'], ['creative', 'Creative'], ['admin', 'Administrative']];
+  T.INTERRUPTIONS = [['external', 'External interruption'], ['personal', 'Personal interruption'], ['technical', 'Technical problem'], ['task', 'Unexpected task'], ['attention', 'Loss of concentration']];
+  /* A session without a set length counts up. After four hours without a word it pauses, so a forgotten timer does not invent work. */
+  T.OPEN_MIN = 240;
   T.prefs = () => ({ ...T.PREFS, ...(M.settings().timer || {}) });
   T.savePrefs = (patch) => M.saveSettings({ timer: { ...(M.settings().timer || {}), ...patch } });
 
-  const IDLE = { id: 'timer', type: 'timer', phase: 'idle', sid: '', plannedMs: 0, accMs: 0, runAt: 0, pausedAt: 0, taskId: '', projectId: '', presetId: '', over: {}, cycle: 0, seqDone: 0, seqSec: 0, seqStart: '', held: null, nextBreak: 'short', tags: [] };
+  const IDLE = { id: 'timer', type: 'timer', phase: 'idle', sid: '', plannedMs: 0, accMs: 0, runAt: 0, pausedAt: 0, taskId: '', projectId: '', presetId: '', over: {}, cycle: 0, seqDone: 0, seqSec: 0, seqStart: '', held: null, nextBreak: 'short', objective: '', stype: '', open: false, tags: [] };
   T.state = () => ({ ...IDLE, ...(S.get('timer') || {}) });
   T.RUNNING = ['prep', 'focus', 'short', 'long', 'transition'];
   T.dur = (st = T.state()) => { const p = T.preset(st.presetId || T.prefs().presetId); return { ...p, ...(st.over || {}) }; };
@@ -50,8 +54,8 @@
     return { taskId: t ? t.id : '', projectId: p ? p.id : '', taskTitle: t ? t.title : '', projectTitle: p ? M.displayTitle(p) : '', cat: (t && t.focusCat) || (p && p.focusCat) || '' };
   };
   function beginFocus(st, now) {
-    const d = T.dur(st); const sid = U.uid();
-    const s = { id: sid, type: 'session', kind: 'focus', status: 'running', ...snap(st), start: iso(now), end: '', plannedSec: d.focusMin * 60, actualSec: 0, pausedSec: 0, extendedSec: 0, interruptions: [], notes: '', presetId: d.id, tags: [] };
+    const d0 = T.dur(st); st.open = !!d0.open; const d = d0.open ? { ...d0, focusMin: T.OPEN_MIN } : d0; const sid = U.uid();
+    const s = { id: sid, type: 'session', kind: 'focus', status: 'running', ...snap(st), start: iso(now), end: '', plannedSec: d.focusMin * 60, actualSec: 0, pausedSec: 0, extendedSec: 0, interruptions: [], notes: '', presetId: d.id, objective: String(st.objective || '').trim(), stype: st.stype || '', open: st.open, tags: [] };
     Object.assign(st, { phase: 'focus', sid, plannedMs: d.focusMin * 60000, accMs: 0, runAt: now, pausedAt: 0, seqStart: st.seqStart || iso(now) });
     markRun(now);
     return s;
@@ -87,7 +91,7 @@
     S.tx(w); return st;
   };
   T.resume = () => {
-    const st = T.state(); if (!T.RUNNING.includes(st.phase) || st.runAt) return null; const now = Date.now();
+    const st = T.state(); if (!T.RUNNING.includes(st.phase) || st.runAt) return null; const now = Date.now(); if (st.open && st.phase === 'focus' && st.accMs >= st.plannedMs) st.plannedMs += T.OPEN_MIN * 60000;
     const s = st.sid && sess(st.sid); const w = [st];
     if (s) { s.status = 'running'; s.pausedSec = (s.pausedSec || 0) + Math.max(0, Math.round((now - (st.pausedAt || now)) / 1000)); w.push(s); }
     st.runAt = now; st.pausedAt = 0; markRun(now); S.tx(w); return st;
@@ -104,15 +108,19 @@
     const st = T.state();
     if (!T.RUNNING.includes(st.phase) || st.phase === 'prep' || st.phase === 'transition') { st.over = { ...(st.over || {}), focusMin: min }; return S.put(st); }
     const el = T.elapsed(st); if (min * 60000 <= el + 5000) throw new HQ.ValidationError(`${Math.floor(el / 60000)} minutes have already passed. Choose a longer length, or finish now.`);
-    const s = sess(st.sid); st.plannedMs = min * 60000; const w = [st]; if (s) { s.plannedSec = min * 60; w.push(s); }
+    const s = sess(st.sid); st.plannedMs = min * 60000; if (st.phase === 'focus') st.open = false; const w = [st]; if (s) { s.open = false; s.plannedSec = min * 60; w.push(s); }
     S.tx(w); return st;
   };
-  T.interrupt = (note = '') => {
+  T.interrupt = (note = '', kind = '') => {
     const st = T.state(); if (st.phase !== 'focus') return null; const s = sess(st.sid); if (!s) return null;
-    s.interruptions = [...(s.interruptions || []), { at: U.nowIso(), note: String(note || '').trim() }];
+    s.interruptions = [...(s.interruptions || []), { at: U.nowIso(), note: String(note || '').trim(), ...(T.INTERRUPTIONS.some((x) => x[0] === kind) ? { kind } : {}) }];
     if (st.runAt) { const now = Date.now(); st.accMs = T.elapsed(st, now); st.runAt = 0; st.pausedAt = now; s.status = 'paused'; }
     S.tx([s, st]); return st;
   };
+  /* What the owner says about a session afterwards. Every answer is optional. */
+  T.setResult = (sid, patch) => { const s = sess(sid); if (!s) return null; const r = { ...(s.result || {}), ...patch }; for (const k of Object.keys(r)) if (r[k] === '' || r[k] == null) delete r[k]; if (r.productivity != null && !(Number.isInteger(r.productivity) && r.productivity >= 1 && r.productivity <= 5)) throw new HQ.ValidationError('Productivity goes from 1 to 5.'); s.result = r; return S.put(s); };
+  /* A correction by the owner: the measured time is kept beside the corrected one. */
+  T.correct = (sid, min) => { const s = sess(sid); if (!s || ['running', 'paused'].includes(s.status)) return null; min = Number(min); if (!(min > 0 && min <= 1440)) throw new HQ.ValidationError('Write the minutes, up to 24 hours.'); if (new Date(s.start).getTime() + min * 60000 > Date.now() + 60000) throw new HQ.ValidationError('That would end in the future.'); if (s.wasSec == null) s.wasSec = s.actualSec; s.actualSec = Math.round(min * 60); if (s.actualSec > (s.plannedSec || 0)) s.plannedSec = s.actualSec; s.end = iso(new Date(s.start).getTime() + (s.actualSec + (s.pausedSec || 0)) * 1000); return S.put(s); };
   T.setNotes = (sid, notes) => { const s = sess(sid); if (!s) return null; s.notes = notes; return S.put(s); };
 
   /* End the current focus. status: completed | interrupted | abandoned. `at` lets a recovered session end at its real end. */
@@ -120,16 +128,17 @@
     const st = T.state(); if (st.phase !== 'focus') return null;
     const s = sess(st.sid); if (!s || !['running', 'paused'].includes(s.status)) return null;
     const el = T.elapsed(st, now); const d = T.dur(st);
-    if (status !== 'completed' && el < 20000 && !natural) { // an accidental start: leave no record behind
+    if ((status !== 'completed' || st.open) && el < 20000 && !natural) { // an accidental start: leave no record behind
       S.purge(s.id); Object.assign(st, { phase: st.seqDone ? 'break-ready' : 'focus-ready', sid: '', runAt: 0, accMs: 0, pausedAt: 0 }); S.put(st); return { discarded: true };
     }
     const over = status === 'completed' ? Math.max(0, el - st.plannedMs) : 0;
     const end = now - over; const actual = status === 'completed' ? Math.min(el, st.plannedMs) : el;
+    if (st.open) s.plannedSec = Math.max(1, Math.round(actual / 1000)); // its length is only known now
     s.status = status; s.end = iso(Math.max(end, new Date(s.start).getTime())); s.actualSec = Math.round(actual / 1000);
     if (st.pausedAt) s.pausedSec = (s.pausedSec || 0) + Math.max(0, Math.round((now - st.pausedAt) / 1000));
     if (status === 'completed') { st.cycle = (st.cycle || 0) + 1; st.seqDone = (st.seqDone || 0) + 1; st.nextBreak = st.cycle % d.longEvery === 0 ? 'long' : 'short'; }
     if (status !== 'abandoned') st.seqSec = (st.seqSec || 0) + s.actualSec;
-    Object.assign(st, { phase: status === 'abandoned' ? 'focus-ready' : 'break-ready', sid: '', runAt: 0, accMs: 0, pausedAt: 0, lastSid: s.id });
+    Object.assign(st, { phase: status === 'abandoned' ? 'focus-ready' : 'break-ready', sid: '', runAt: 0, accMs: 0, pausedAt: 0, lastSid: s.id, open: false, objective: '' });
     const w = [s];
     if (status === 'completed' && d.autoBreak && natural && over < 60000) w.push(beginBreak(st, st.nextBreak, end));
     w.push(st); S.tx(w);
@@ -141,7 +150,7 @@
     const st = T.state(); const now = Date.now(); kind = kind || st.nextBreak || 'short';
     if (st.phase === 'focus') {
       const s = sess(st.sid); if (!s) return null;
-      const el = T.elapsed(st, now); st.held = { sid: st.sid, accMs: el, plannedMs: st.plannedMs, pausedAt: st.pausedAt || now };
+      const el = T.elapsed(st, now); st.held = { sid: st.sid, open: !!st.open, accMs: el, plannedMs: st.plannedMs, pausedAt: st.pausedAt || now };
       s.status = 'paused'; const b = beginBreak(st, kind, now, true); S.tx([s, b, st]); return st;
     }
     if (!['break-ready', 'focus-ready', 'idle'].includes(st.phase)) return null;
@@ -156,7 +165,7 @@
     const d = T.dur(st); const auto = d.autoFocus && natural && over < 60000;
     if (st.held) { // return to the focus that was held during an unscheduled break
       const h = st.held; const s = sess(h.sid); st.held = null;
-      Object.assign(st, { phase: 'focus', sid: h.sid, plannedMs: h.plannedMs, accMs: h.accMs, runAt: auto ? end : 0, pausedAt: auto ? 0 : h.pausedAt });
+      Object.assign(st, { phase: 'focus', open: !!h.open, sid: h.sid, plannedMs: h.plannedMs, accMs: h.accMs, runAt: auto ? end : 0, pausedAt: auto ? 0 : h.pausedAt });
       if (s) { if (auto) { s.status = 'running'; s.pausedSec = (s.pausedSec || 0) + Math.round((end - h.pausedAt) / 1000); markRun(end); } w.push(s); }
     } else if (auto && d.transitionSec > 0) countdown(st, 'transition', d.transitionSec, end);
     else if (auto) w.push(beginFocus(st, end));
@@ -181,14 +190,14 @@
   /* Finish: close the whole sequence and return to the start. A running focus is kept as completed or interrupted. */
   T.finish = () => {
     let st = T.state(); const summary = { done: st.seqDone || 0, sec: st.seqSec || 0 };
-    if (st.phase === 'focus') { const r = T.endFocus(T.remaining(st) <= 0 ? 'completed' : 'interrupted'); if (r && r.actualSec) summary.sec += r.actualSec; if (r && r.status === 'completed') summary.done++; }
+    if (st.phase === 'focus') { const r = T.endFocus(st.open || T.remaining(st) <= 0 ? 'completed' : 'interrupted'); if (r && r.actualSec) summary.sec += r.actualSec; if (r && r.status === 'completed') summary.done++; }
     st = T.state();
     if (['short', 'long'].includes(st.phase)) {
       const h = st.held; T.endBreak('interrupted'); st = T.state();
       if (h && st.phase === 'focus') { const r = T.endFocus('interrupted'); if (r && r.actualSec) summary.sec += r.actualSec; }
       st = T.state();
     }
-    Object.assign(st, { phase: 'idle', sid: '', runAt: 0, accMs: 0, pausedAt: 0, cycle: 0, seqDone: 0, seqSec: 0, seqStart: '', held: null, nextBreak: 'short', over: {} });
+    Object.assign(st, { stype: '', phase: 'idle', sid: '', runAt: 0, accMs: 0, pausedAt: 0, cycle: 0, seqDone: 0, seqSec: 0, seqStart: '', held: null, nextBreak: 'short', over: {} });
     S.put(st); return summary;
   };
 
@@ -200,6 +209,7 @@
       const end = now - Math.max(0, T.elapsed(st, now) - st.plannedMs);
       const s = beginFocus(st, end); S.tx([s, st]); emit({ type: 'focus-start', natural: true, state: st }); return st;
     }
+    if (st.phase === 'focus' && st.open) { const s = sess(st.sid); st.accMs = st.plannedMs; st.runAt = 0; st.pausedAt = now; const w = [st]; if (s) { s.status = 'paused'; w.push(s); } S.tx(w); emit({ type: 'open-limit', natural: true, state: st }); return st; }
     if (st.phase === 'focus') return T.endFocus('completed', { now, natural: true });
     return T.endBreak('completed', { now, natural: true });
   };

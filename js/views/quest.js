@@ -240,7 +240,7 @@
   /* timer notices: visual and sound are independent */
   T.listeners.add((e) => {
     if (!e.natural || e.late) return;
-    const p = T.prefs(); const label = e.type === 'focus-end' ? 'Focus round complete — time for a break.' : e.type === 'break-end' ? 'Break is over. Start the next focus whenever you are ready.' : 'Focus started.';
+    const p = T.prefs(); const label = e.type === 'open-limit' ? 'This session has counted four hours and is paused. Finish it, or resume if you are still working.' : e.type === 'focus-end' ? 'Focus round complete — time for a break.' : e.type === 'break-end' ? 'Break is over. Start the next focus whenever you are ready.' : 'Focus started.';
     if (p.audio) T.play(p.sound);
     if (p.visual) { UI.toast(label, { ms: 9000, action: HQ.app.view === 'timer' ? null : { label: 'Timer', fn: () => HQ.app.go('timer') } }); const chip = document.getElementById('tchip'); if (chip) { chip.classList.remove('flash'); void chip.offsetWidth; chip.classList.add('flash'); } }
   });

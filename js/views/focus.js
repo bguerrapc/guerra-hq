@@ -6,7 +6,8 @@
   let date = U.today();
 
   V.render = (arg) => {
-    if (arg && U.isDate(arg)) date = arg;
+    if (arg === 'capacity') return HQ.command.capacity(); if (arg === 'patterns') return HQ.command.patterns();
+    const C = HQ.command; if (arg && U.isDate(arg)) date = arg;
     const td = U.today(), plan = M.day(date), isToday = date === td;
     const pri = (plan.priorities || []).map(S.get).filter((t) => t && !t.deleted);
     const cur = S.get(V.current || plan.current) && !S.get(V.current || plan.current).deleted ? S.get(V.current || plan.current) : pri.find(M.isOpen) || null;
@@ -15,10 +16,12 @@
     const subs = cur ? M.subtasks(cur.id) : [];
     const notes = proj ? M.projectNotes(proj.id).slice(0, 5) : [];
     return `<header class="ph"><div><h1>${isToday ? 'Today & focus' : U.esc(U.fmtLong(date))}</h1><p>${isToday ? 'Pick a few things that matter today. Not everything — just what you choose.' : 'A past or future day plan.'}</p></div>
-      <div class="ph-actions"><button class="icon-btn" data-act="f-day" data-d="-1" aria-label="Previous day">${U.icon('left')}</button>${isToday ? '' : '<button class="btn sm" data-act="f-day" data-d="0">Today</button>'}<button class="icon-btn" data-act="f-day" data-d="1" aria-label="Next day">${U.icon('right')}</button></div></header>
+      <div class="ph-actions"><button class="icon-btn" data-act="f-day" data-d="-1" aria-label="Previous day">${U.icon('left')}</button>${isToday ? '' : '<button class="btn sm" data-act="f-day" data-d="0">Today</button>'}<button class="icon-btn" data-act="f-day" data-d="1" aria-label="Next day">${U.icon('right')}</button></div></header>${C.tabs(isToday ? '' : '-')}
     <div class="cols"><div>
+      ${isToday ? '' : C.otherDay(date)}
       <section class="card"><div class="card-h"><h2>${U.icon('sun')} ${isToday ? 'Today’s priorities' : 'Priorities'}</h2><span class="muted small">${pri.filter(M.isDone).length} of ${pri.length} done</span></div>
-        ${pri.length ? `<ul class="tlist">${pri.map((t) => UI.taskRow(t, { extra: (x) => `<span class="ord"><button class="icon-btn sm ${cur && cur.id === x.id ? 'on' : ''}" data-act="f-current" data-id="${x.id}" aria-label="Focus on this" title="Focus on this">${U.icon('focus')}</button><button class="icon-btn sm" data-act="f-up" data-id="${x.id}" aria-label="Move up">${U.icon('up')}</button><button class="icon-btn sm" data-act="f-remove" data-id="${x.id}" aria-label="Remove from priorities" title="Remove from today’s priorities">${U.icon('x')}</button></span>` })).join('')}</ul>` : UI.empty('No priorities chosen', 'Choose a few below. Choosing does not add any dates.')}
+        ${pri.length ? `<ul class="tlist">${pri.map((t) => UI.taskRow(t, { extra: (x) => `<span class="ord">${isToday ? C.decide(x) : ''}<button class="icon-btn sm ${cur && cur.id === x.id ? 'on' : ''}" data-act="f-current" data-id="${x.id}" aria-label="Focus on this" title="Focus on this">${U.icon('focus')}</button><button class="icon-btn sm" data-act="f-up" data-id="${x.id}" aria-label="Move up">${U.icon('up')}</button><button class="icon-btn sm" data-act="f-remove" data-id="${x.id}" aria-label="Remove from priorities" title="Remove from today’s priorities">${U.icon('x')}</button></span>` })).join('')}</ul>` : UI.empty('No priorities chosen', 'Choose a few below. Choosing does not add any dates.')}
+        ${isToday ? C.suggested(date) : ''}
         <form class="quick-add" data-submit="f-add" style="margin-top:12px"><label class="sr" for="fadd">Add a priority</label>
           <select id="fadd"><option value="">Choose an open task…</option>${candidates.map((t) => `<option value="${t.id}">${U.esc(t.title)}${t.projectId && S.get(t.projectId) ? ' · ' + U.esc(M.displayTitle(S.get(t.projectId))) : ''}</option>`).join('')}</select><button class="btn" type="submit">Add</button></form>
         <form class="quick-add" data-submit="f-new"><label class="sr" for="fnew">New task as priority</label><input id="fnew" placeholder="…or type a new one" autocomplete="off"><button class="btn" type="submit">Add</button></form>
@@ -31,8 +34,10 @@
         ${notes.length ? `<h3 class="group-h">Notes from ${U.esc(proj.title)}</h3><ul class="mini">${notes.map((n) => `<li><a class="t" href="#open-${n.id}">${U.esc(M.displayTitle(n))}</a></li>`).join('')}</ul>` : ''}
         ${proj ? `<p class="small muted">Project: ${M.progress(proj.id).pct}% done${proj.dueDate ? ' · deadline ' + U.esc(U.fmtDate(proj.dueDate)) : ''}${proj.objectives ? ' · ' + U.esc(U.clip(proj.objectives, 120)) : ''}</p>` : ''}
       </section>` : ''}
+      ${isToday ? C.today() : ''}
     </div><div>
-      <section class="card"><div class="card-h"><h2>Intention</h2></div><input value="${U.esc(plan.intention || '')}" placeholder="How do you want this day to go? (optional)" data-change="f-plan" data-k="intention" aria-label="Intention"></section>
+      ${isToday ? C.overview() + C.projects() : ''}
+      <section class="card ${isToday ? 'section' : ''}"><div class="card-h"><h2>Intention</h2></div><input value="${U.esc(plan.intention || '')}" placeholder="How do you want this day to go? (optional)" data-change="f-plan" data-k="intention" aria-label="Intention"></section>
       <details class="card section" ${Object.values(plan.review || {}).some(Boolean) ? 'open' : ''}>
         <summary><b>End-of-day review</b> <span class="muted small">optional · <a href="#review">weekly review</a></span></summary>
         ${pri.some(M.isOpen) ? `<div class="unfinished"><p class="small" style="margin:8px 0 4px"><b>Still open:</b> they keep their status and dates — nothing is changed unless you choose.</p><ul class="mini">${pri.filter(M.isOpen).map((t) => `<li><span class="t">${U.esc(t.title)}</span><button class="btn sm" data-act="f-tomorrow" data-id="${t.id}">Tomorrow’s list</button><button class="btn sm ghost" data-act="f-remove" data-id="${t.id}">Let it go today</button></li>`).join('')}</ul></div>` : ''}
@@ -43,7 +48,7 @@
 
   const plan = () => M.day(date);
   const setPri = (ids) => M.saveDay(date, { priorities: [...new Set(ids)] });
-  A['f-day'] = (el) => { const d = +el.dataset.d; date = d === 0 ? U.today() : U.addDays(date, d); HQ.app.render(true); };
+  A['f-day'] = (el) => { const d = +el.dataset.d; if (HQ.app.arg) { HQ.app.arg = ''; history.replaceState(null, '', '#focus'); } date = d === 0 ? U.today() : U.addDays(date, d); HQ.app.render(true); };
   A['f-add'] = () => { const id = document.getElementById('fadd').value; if (!id) throw new HQ.ValidationError('Choose a task to add.'); setPri([...(plan().priorities || []), id]); };
   A['f-new'] = () => { const i = document.getElementById('fnew'); const t = M.newTask({ title: i.value }); setPri([...(plan().priorities || []), t.id]); i.value = ''; };
   A['f-remove'] = (el) => { const before = [...(plan().priorities || [])]; setPri(before.filter((x) => x !== el.dataset.id)); UI.toast('Removed from this day’s list. The task itself is unchanged.', { undo: () => setPri(before) }); };

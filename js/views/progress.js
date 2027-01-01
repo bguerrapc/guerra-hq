@@ -19,6 +19,7 @@
   const daysOf = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 800; d = U.addDays(d, 1)) out.push(d); return out; };
 
   V.render = (arg) => {
+    if (arg === 'balance' || (arg && S.get(arg) && S.get(arg).type === 'timelog')) return HQ.balance.render();
     if (arg && S.get(arg) && S.get(arg).type === 'project') { st.project = arg; history.replaceState(null, '', '#progress'); }
     const [from, to] = bounds(); const inR = (d) => d && d >= from && d <= to;
     const projScope = st.project ? new Set([st.project, ...S.live('project').filter((p) => p.parentId === st.project).map((p) => p.id)]) : null;
@@ -63,7 +64,7 @@
     const evs = Q.events({ from, to, types: types && types.length ? types : null }).filter((e) => !st.project || ['achievement', 'level'].includes(e.type) || eventInProject(e, projScope)).slice(0, 300);
     const showXp = c.enabled;
 
-    return `<header class="ph"><div><h1>Progress</h1><p>How time, attention and effort turn into accomplishments. Estimates are for learning, never targets.</p></div></header>
+    return `<header class="ph"><div><h1>Progress</h1><p>How time, attention and effort turn into accomplishments. Estimates are for learning, never targets.</p></div></header>${HQ.balance.tabs(false)}
     <div class="pg-filters" role="group" aria-label="Filters for every chart below">
       <div class="seg">${RANGES.map(([k, l]) => `<button class="${st.range === k ? 'on' : ''}" aria-pressed="${st.range === k}" data-act="pg-range" data-r="${k}">${l}</button>`).join('')}</div>
       ${st.range === 'custom' ? `<label>From <input type="date" value="${U.esc(st.from || from)}" data-change="pg-date" data-k="from"></label><label>To <input type="date" value="${U.esc(st.to || to)}" data-change="pg-date" data-k="to"></label>` : ''}
@@ -165,7 +166,7 @@
     return `<ol class="tline">${[...by.entries()].map(([d, xs]) => `<li><h3>${U.esc(U.fmtDate(d))}</h3><ul>${xs.map((e) => `<li class="ev ev-${e.type}">${U.icon(EV_IC[e.type] || 'star')}<button class="linkish" data-act="pg-ev" data-type="${e.type}" data-id="${U.esc(e.refId)}">${U.esc(e.title)}</button>${e.meta ? `<span class="muted small">${U.esc(e.meta)}</span>` : ''}<span class="muted small ev-t">${U.esc(U.fmtStamp(e.at).split(', ').pop())}</span></li>`).join('')}</ul></li>`).join('')}</ol>`;
   }
 
-  HQ.charts = { card, table, hbars }; // shared with Finance and the Library
+  HQ.charts = { card, table, hbars, columns, stacked }; // shared with Finance and the Library
 
   /* ---------- tooltip + line crosshair (one shared tooltip, textContent only) ---------- */
   let tip = null;

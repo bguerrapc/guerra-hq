@@ -157,11 +157,13 @@
           <div class="fld"><label for="tA">Other time logged <span class="hint">minutes, outside the timer</span></label><input id="tA" type="number" min="0" step="5" value="${U.esc(t.actualMin)}" data-change="t-field" data-id="${t.id}" data-k="actualMin"></div>
           <div class="fld"><label for="tSz">Size <span class="hint">for XP</span></label><select id="tSz" data-change="t-field" data-id="${t.id}" data-k="size">${UI.opts(HQ.quest.SIZES, t.size || '')}</select></div>
           <div class="fld"><label for="tFC">Focus category</label><select id="tFC" data-change="t-field" data-id="${t.id}" data-k="focusCat"><option value="">From the project</option>${UI.opts(HQ.quest.cfg().categories.map((c) => [c, c]), t.focusCat || '')}</select></div>
+          <div class="fld"><label for="tLA">Area of life</label><select id="tLA" data-change="t-field" data-id="${t.id}" data-k="lifeArea"><option value="">Automatic: ${U.esc(HQ.plan.areaOf({ projectId: t.projectId, taskId: t.lifeArea ? '' : t.id }))}</option>${UI.opts(HQ.plan.areas().map((a) => [a, a]), t.lifeArea || '')}</select></div>
           <div class="fld"><label for="tPr">Project</label><select id="tPr" data-change="t-move" data-id="${t.id}"><option value="">No project</option>${M.projects(true).map((p) => `<option value="${p.id}" ${t.projectId === p.id ? 'selected' : ''}>${U.esc(p.title)}${M.isArchived(p) ? ' (archived)' : ''}</option>`).join('')}</select></div>
           <div class="fld"><label for="tOb">Objective</label><select id="tOb" data-change="t-field" data-id="${t.id}" data-k="objectiveId"><option value="">${proj && S.get(proj.objectiveId) && !t.objectiveId ? 'From the project: ' + U.esc(S.get(proj.objectiveId).title) : 'No objective'}</option>${M.objectives(true).map((o) => `<option value="${o.id}" ${t.objectiveId === o.id ? 'selected' : ''}>${U.esc(o.title)}</option>`).join('')}</select></div>
           <div class="fld"><label for="tC">Category</label><input id="tC" list="tcats" value="${U.esc(t.category)}" data-change="t-field" data-id="${t.id}" data-k="category"><datalist id="tcats">${M.allCategories('task').map((c) => `<option value="${U.esc(c)}">`).join('')}</datalist></div>
           ${t.area === 'personal' || t.location ? `<div class="fld"><label for="tLo">Room, equipment or place</label><input id="tLo" value="${U.esc(t.location || '')}" data-change="t-field" data-id="${t.id}" data-k="location"></div>` : ''}
         </div>
+        ${HQ.command.estTip(t)}
         ${HQ.views.matrix.drawer(t)}
         ${t.status === 'waiting' ? `<div class="grid2"><div class="fld"><label for="tW">Waiting on</label><input id="tW" value="${U.esc(t.waitingOn || '')}" placeholder="Who or what?" data-change="t-field" data-id="${t.id}" data-k="waitingOn"></div><div class="fld"><label for="tWS">Since</label><input id="tWS" type="date" value="${U.esc(t.waitingSince || '')}" data-change="t-field" data-id="${t.id}" data-k="waitingSince"></div></div>` : ''}
         <div class="fld"><label for="tG">Tags <span class="hint">comma separated</span></label><input id="tG" value="${U.esc((t.tags || []).join(', '))}" data-change="t-field" data-id="${t.id}" data-k="tags"></div>
@@ -181,6 +183,7 @@
         <div class="fld"><label for="tPa">Subtask of</label><select id="tPa" data-change="t-parent" data-id="${t.id}"><option value="">Not a subtask</option>${others.concat(M.tasks().filter((x) => !M.isOpen(x) && x.id === t.parentId)).filter((x) => !desc.has(x.id)).map((x) => `<option value="${x.id}" ${t.parentId === x.id ? 'selected' : ''}>${U.esc(M.displayTitle(x))}</option>`).join('')}</select></div>
         <div class="dr-sec"><h3>Links</h3>${UI.links(t)}</div>
         <div class="dr-sec"><h3>Attachments</h3>${UI.attachments(t)}</div>
+        ${HQ.views.notes.about(t)}
         ${(t.completions || []).length ? `<div class="dr-sec"><h3>Completion history</h3><ul class="hist">${t.completions.slice().reverse().map((c) => `<li><time>${U.esc(U.fmtStamp(c.at))}</time>Completed${c.due ? ' (was due ' + U.esc(U.fmtDate(c.due, { rel: false })) + ')' : ''}</li>`).join('')}</ul></div>` : ''}
         <div class="dr-sec"><h3>History</h3><ul class="hist">${(t.history || []).slice().reverse().map((h) => `<li><time>${U.esc(U.fmtStamp(h.at))}</time>${U.esc(h.text)}</li>`).join('')}</ul></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${t.deleted ? `<button class="btn" data-act="t-restore" data-id="${t.id}">${U.icon('undo')} Restore from Trash</button>` : M.isArchived(t) ? `<button class="btn" data-act="t-unarchive" data-id="${t.id}">${U.icon('undo')} Restore from archive</button>` : `<button class="btn" data-act="t-archive" data-id="${t.id}">${U.icon('archive')} Archive</button>`}
@@ -233,7 +236,7 @@
     else v = typeof v === 'string' ? v.trim() : v;
     if (JSON.stringify(t[k]) === JSON.stringify(v)) return;
     const labels = { title: 'Renamed', dueDate: 'Deadline', startDate: 'Start date', priority: 'Priority', estMin: 'Estimate', actualMin: 'Other time logged', size: 'Size', focusCat: 'Focus category', category: 'Category', tags: 'Tags', body: 'Description edited', notes: 'Notes edited', waitingOn: 'Waiting on' };
-    const prev = t[k]; t[k] = v;
+    const prev = t[k]; t[k] = v; if (k === 'dueDate') HQ.plan.noteMove(t, prev, v);
     if (k === 'objectiveId') M.log(t, v ? `Linked to the objective “${M.displayTitle(S.get(v))}”` : 'No longer linked to an objective');
     if (k === 'remindDate' || k === 'remindTime') { t.remindDone = false; if (k === 'remindDate') t.remindTime = v ? t.remindTime || '09:00' : ''; if (v) M.log(t, `Reminder: ${U.fmtDate(t.remindDate, { rel: false })} ${t.remindTime}`); }
     if (['dueDate', 'startDate', 'priority', 'waitingOn'].includes(k)) M.log(t, `${labels[k]}: ${v ? (k.endsWith('Date') ? U.fmtDate(v, { rel: false }) : M.label(M.PRIORITY, v)) : 'cleared'}`);

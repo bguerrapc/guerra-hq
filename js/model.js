@@ -9,7 +9,7 @@
   M.PROJECT_STATUS = [['planning', 'Planning'], ['active', 'Active'], ['on_hold', 'On hold'], ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['archived', 'Archived']];
   M.PRIORITY = [['none', 'No priority'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']];
   M.PRI_RANK = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
-  M.NOTE_TYPES = [['general', 'General'], ['academic', 'Academic'], ['professional', 'Professional'], ['meeting', 'Meeting'], ['research', 'Research'], ['technical', 'Technical'], ['personal', 'Personal'], ['idea', 'Idea'], ['reference', 'Reference material'], ['reading', 'Reading'], ['tutorial', 'Tutorial'], ['procedure', 'Procedure']];
+  M.NOTE_TYPES = [['general', 'General'], ['academic', 'Academic'], ['professional', 'Professional'], ['meeting', 'Meeting'], ['research', 'Research'], ['technical', 'Technical'], ['personal', 'Personal'], ['idea', 'Idea'], ['reference', 'Reference material'], ['reading', 'Reading'], ['tutorial', 'Tutorial'], ['procedure', 'Procedure'], ['paper', 'Paper'], ['excerpt', 'Book excerpt'], ['solution', 'Technical solution'], ['concept', 'Concept'], ['insight', 'Project insight'], ['discovery', 'Discovery']];
   M.ITEM_KINDS = [['take', 'Take'], ['return', 'Return'], ['consumable', 'Consumable'], ['action', 'Action'], ['reminder', 'Reminder']];
   M.OBJ_STATUS = [['active', 'Active'], ['paused', 'Paused'], ['achieved', 'Achieved'], ['dropped', 'Let go']];
   M.HORIZON = [['short', 'Short-term'], ['long', 'Long-term']];
@@ -28,10 +28,10 @@
   const keys = (l) => l.map((x) => x[0]);
 
   /* ---------- validation: one record at a time ---------- */
-  const TYPES = ['settings', 'inbox', 'task', 'project', 'note', 'folder', 'cltpl', 'clrun', 'journal', 'event', 'day', 'idea', 'ref', 'xp', 'ach', 'quest', 'session', 'preset', 'timer', 'week', 'objective', 'money', 'goal', 'media', 'activity', 'reward'];
+  const TYPES = ['settings', 'inbox', 'task', 'project', 'note', 'folder', 'cltpl', 'clrun', 'journal', 'event', 'day', 'idea', 'ref', 'xp', 'ach', 'quest', 'session', 'preset', 'timer', 'week', 'objective', 'money', 'goal', 'media', 'activity', 'reward', 'timelog', 'rule', 'run', 'habit', 'habitlog'];
   M.check = {}; // further rules for a type, added by life.js
   /* Records that support the app but are not things you search for or open on their own. */
-  M.SYSTEM_TYPES = new Set(['settings', 'folder', 'xp', 'ach', 'timer', 'preset', 'session', 'activity']);
+  M.SYSTEM_TYPES = new Set(['settings', 'folder', 'xp', 'ach', 'timer', 'preset', 'session', 'activity', 'timelog', 'rule', 'run', 'habit', 'habitlog']);
   const isoOk = (v) => typeof v === 'string' && !isNaN(new Date(v));
   M.validate = (r) => {
     if (!TYPES.includes(r.type)) return `Unknown record type "${r.type}".`;
@@ -102,6 +102,8 @@
       if (!n('moveMin', 1440)) return 'Minutes of movement must be between 0 and 1440.';
     }
     if (r.type === 'week' && !U.isDate(r.week)) return 'A weekly review needs its week.';
+    if (r.type === 'week' && r.alloc && Object.values(r.alloc).some((n) => !(Number(n) >= 0 && Number(n) <= 10080))) return 'That weekly allocation is not valid.';
+    if (r.type === 'day' && r.plan && !(Array.isArray(r.plan.blocks) && r.plan.blocks.every((b) => b.start && b.end && b.end > b.start))) return 'That day plan is not valid.';
     return M.check[r.type] ? M.check[r.type](r) : null;
   };
 
@@ -128,7 +130,7 @@
     if (r.type === 'clrun') return r.title || 'Checklist';
     return String(r.title || '').trim() || (r.type === 'note' ? 'Untitled note' : U.clip(U.htmlToText(r.body), 60) || 'Untitled');
   };
-  M.typeLabel = { objective: 'Objective', event: 'Appointment', quest: 'Quest', week: 'Weekly review', session: 'Focus session', inbox: 'Brain Dump', task: 'Task', project: 'Project', note: 'Note', folder: 'Folder', cltpl: 'Checklist template', clrun: 'Checklist run', journal: 'Journal', event: 'Appointment', idea: 'Idea', ref: 'Reference', day: 'Daily plan', money: 'Money', goal: 'Savings goal', media: 'Library item', activity: 'Activity', reward: 'Reward' };
+  M.typeLabel = { objective: 'Objective', event: 'Appointment', quest: 'Quest', week: 'Weekly review', session: 'Focus session', inbox: 'Brain Dump', task: 'Task', project: 'Project', note: 'Note', folder: 'Folder', cltpl: 'Checklist template', clrun: 'Checklist run', journal: 'Journal', event: 'Appointment', idea: 'Idea', ref: 'Reference', day: 'Daily plan', money: 'Money', goal: 'Savings goal', media: 'Library item', activity: 'Activity', reward: 'Reward', timelog: 'Recorded time', rule: 'Automation', run: 'Automation history', habit: 'Habit', habitlog: 'Habit month' };
 
   /* ---------- settings ---------- */
   M.settings = () => S.get('settings') || { id: 'settings', type: 'settings', name: '', recentSearches: [], journalHash: '', sidebar: true };
@@ -271,7 +273,7 @@
   };
   M.todayTasks = () => {
     const td = U.today(), plan = M.day(td);
-    return M.tasks().filter((t) => M.isOpen(t) && ((t.dueDate && t.dueDate <= td) || (t.startDate && t.startDate <= td && !t.dueDate) || (plan.priorities || []).includes(t.id))).sort(M.taskSort);
+    return M.tasks().filter((t) => M.isOpen(t) && ((t.dueDate && t.dueDate <= td) || (t.startDate && t.startDate <= td && !t.dueDate) || (plan.priorities || []).includes(t.id) || (plan.planned || []).includes(t.id))).sort(M.taskSort);
   };
 
   /* ---------- projects ---------- */
@@ -329,6 +331,7 @@
     for (const x of S.live('note')) {
       if (x.id === n.id || out.has(x.id)) continue;
       const shared = (x.tags || []).filter((t) => tags.has(t));
+      const urls = new Set((n.links || []).map((l) => l.url)); if ((x.links || []).some((l) => urls.has(l.url))) { out.set(x.id, { note: x, why: 'Same source' }); continue; }
       const sameProj = (x.projectIds || []).some((p) => (n.projectIds || []).includes(p));
       if (shared.length) out.set(x.id, { note: x, why: 'Shares #' + shared.slice(0, 2).join(' #') });
       else if (sameProj) out.set(x.id, { note: x, why: 'Same project' });
@@ -439,6 +442,7 @@
     if (r.milestones) parts.push(r.milestones.map((m) => [m.title, m.body, m.notes].filter(Boolean).join(' ')).join(' '));
     if (r.attachments) parts.push(r.attachments.map((a) => a.name).join(' '));
     if (r.links) parts.push(r.links.map((l) => (l.title || '') + ' ' + (l.url || '')).join(' '));
+    if (r.type === 'note') { const nm = (ids) => (ids || []).map((id) => S.get(id)).filter((x) => x && !x.deleted).map((x) => x.title).join(' '); parts.push((r.collections || []).join(' '), nm(r.projectIds), nm(r.taskIds), nm(r.refIds), r.source && Object.values(r.source).join(' ')); }
     if (r.answers) parts.push(Object.values(r.answers).join(' '));
     if (r.review) parts.push(Object.values(r.review).join(' '));
     if (r.intention) parts.push(r.intention, r.reflection);

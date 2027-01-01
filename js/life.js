@@ -114,6 +114,7 @@
   M.mediaKind = (cat) => { const c = M.MEDIA.find((x) => x[0] === cat) || M.MEDIA[M.MEDIA.length - 1]; return { icon: c[1], unit: c[2], verb: c[3], fields: c[4] }; };
   M.media = (all = false) => S.live('media').filter((r) => all || !r.archived);
   M.collections = () => uniq([...M.ownList('collections'), ...S.live('media').flatMap((r) => r.collections || [])]);
+  M.noteCollections = () => uniq([...M.ownList('noteCols'), ...S.live('note').flatMap((r) => r.collections || [])]).sort((a, b) => a.localeCompare(b));
   const f = (r, k) => (r.fields || {})[k];
   M.mediaPct = (r) => { if (r.status === 'completed') return 100; const c = Number(f(r, 'cur')), t = Number(f(r, 'total')); if (t > 0 && f(r, 'cur') !== '' && f(r, 'cur') != null) return Math.min(100, Math.round((100 * c) / t)); const p = f(r, 'pct'); return p == null || p === '' ? null : Math.min(100, Math.max(0, Number(p))); };
   M.mediaProgress = (r) => { const k = M.mediaKind(r.category), c = f(r, 'cur'), t = f(r, 'total'); if (k.unit && c != null && c !== '') return `${f(r, 'season') ? `Season ${f(r, 'season')}, episode` : k.unit} ${c}${t ? ` of ${t}` : ''}`; const p = M.mediaPct(r); return p == null ? '' : `${p}% completed`; };
@@ -245,9 +246,9 @@
   M.journalCats = () => uniq([...M.JOURNAL, ...M.ownList('journal'), ...inUse('journal')]);
 
   /* ---------- reminders: kinds, quiet hours, and what was already put away ---------- */
-  M.NOTICES = [['task', 'Responsibilities and tasks', true], ['event', 'Appointments', true], ['doc', 'Documents about to expire', true], ['money', 'Upcoming payments and income', true], ['supply', 'Supplies to buy again', true], ['reward', 'New reward unlocked', true], ['learning', 'Learning milestone completed', true], ['capture', 'Brain Dump items waiting more than a week', false], ['pulse', 'Suggested wellbeing check-in, after 18:00', false]];
+  M.NOTICES = [['task', 'Responsibilities and tasks', true], ['event', 'Appointments', true], ['doc', 'Documents about to expire', true], ['money', 'Upcoming payments and income', true], ['supply', 'Supplies to buy again', true], ['reward', 'New reward unlocked', true], ['learning', 'Learning milestone completed', true], ['capture', 'Brain Dump items waiting more than a week', false], ['pulse', 'Suggested wellbeing check-in, after 18:00', false], ['review', 'Weekly review, on the day and time you choose', false], ['auto', 'Notifications from your automations', true], ['habit', 'Habits still open today, after 20:00', false]];
   M.noticeOn = (k) => { const n = M.settings().notices || {}; return n[k] ?? (M.NOTICES.find((x) => x[0] === k) || [, , true])[2]; };
-  M.quietNow = (now = new Date()) => { const q = M.settings().quiet; if (!q || !q.from || !q.to || q.from === q.to) return false; const t = M.hm(now); return q.from < q.to ? t >= q.from && t < q.to : t >= q.from || t < q.to; };
+  M.quietNow = (now = new Date()) => { if (M.inFocusMode && M.inFocusMode()) return true; const q = M.settings().quiet; if (!q || !q.from || !q.to || q.from === q.to) return false; const t = M.hm(now); return q.from < q.to ? t >= q.from && t < q.to : t >= q.from || t < q.to; };
   M.lifeReminders = (now, td) => {
     const out = [], seen = M.settings().remSeen || {}; const at = (d, h) => { const x = new Date(U.parseD(d)); x.setHours(h, 0, 0, 0); return x; };
     const add = (kind, key, r, text, href, when) => { if (M.noticeOn(kind) && !seen[key]) out.push({ key, kind, rec: r, text, href, at: when, due: when <= now }); };
@@ -256,6 +257,9 @@
     for (const r of M.supplies()) if (r.stock === 'ok' && r.date && r.date <= td) add('supply', `supply:${r.id}:${r.date}`, r, `Time to buy again: ${r.title}`, 'personal-home', at(td, 9));
     const old = M.inboxOpen().filter((r) => r.createdAt < new Date(now - 7 * 864e5).toISOString()); if (old.length) add('capture', `capture:${U.weekStart(td)}`, { id: 'inbox' }, `${U.plural(old.length, 'item has', 'items have')} waited in the Brain Dump for more than a week`, 'inbox', at(td, 9));
     if (now.getHours() >= 18 && !Object.keys(M.pulse(td)).length) add('pulse', `pulse:${td}`, { id: 'pulse' }, 'How was today? A check-in takes a few seconds', 'personal-pulse', at(td, 18));
+    const rv = HQ.plan.reviewDue(now); if (!rv.rec.completedAt && U.diffDays(rv.date, td) <= 2) { const w = new Date(U.parseD(rv.date)), [h, m] = HQ.plan.reviewCfg().time.split(':').map(Number); w.setHours(h, m, 0, 0); add('review', `review:${rv.week}`, { id: 'week-' + rv.week }, `Your review of the week of ${U.fmtDate(rv.week, { rel: false, weekday: false })} is ready`, 'review-' + rv.week, w); }
+    for (const x of HQ.auto.runs()) { if (x.note && x.at > new Date(now - 7 * 864e5).toISOString()) add('auto', `auto:${x.id}`, { id: x.refId }, x.note, S.get(x.refId) ? 'open-' + x.refId : 'automations', new Date(x.at)); if (x.status === 'waiting') add('auto', `ask:${x.id}`, { id: x.refId }, `“${x.ruleTitle}” waits for your yes`, 'automations', new Date(x.at)); }
+    if (now.getHours() >= 20) { const hs = HQ.habits.list().filter((x) => HQ.habits.due(x, td) && !HQ.habits.on(x.id, td)); if (hs.length) add('habit', `habit:${td}`, { id: 'habit' }, `${U.plural(hs.length, 'habit is', 'habits are')} still open today`, 'habits', at(td, 20)); }
     return out;
   };
   M.seeReminder = (key) => { const cut = U.addDays(U.today(), -400); const seen = Object.fromEntries(Object.entries(M.settings().remSeen || {}).filter(([, d]) => d > cut)); M.saveSettings({ remSeen: { ...seen, [key]: U.today() } }); };
